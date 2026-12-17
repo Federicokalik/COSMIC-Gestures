@@ -10,6 +10,8 @@ Developed on CachyOS. This experimental patch replaces the system `cosmic-comp` 
 
 [Watch the 10-second demo at 1080p and 60 fps](https://github.com/Federicokalik/COSMIC-Gestures/raw/refs/heads/main/docs/media/cosmic-gestures.mp4) · [Download the standalone installer](https://raw.githubusercontent.com/Federicokalik/COSMIC-Gestures/main/standalone/cosmic-gestures.sh) · [Roll back](#roll-back)
 
+> **Recording artifact.** Around 1.6 seconds, a duplicate window briefly appears in the background of the video and GIF. It was never visible on the actual desktop during the swipe.
+
 <details>
 <summary>Full-resolution screenshots</summary>
 
@@ -38,8 +40,6 @@ Developed on CachyOS. This experimental patch replaces the system `cosmic-comp` 
 Reverse a horizontal swipe before release to cancel the move. Minimized windows and windows visible on all workspaces count as open. Four-finger gestures and keyboard shortcuts keep their existing behavior.
 
 The workspace strip moves underneath the top panel. A hidden bottom dock moves into view as space opens up. A visible dock stays in place. On the first visit to a workspace, the compositor estimates preview positions until COSMIC reports the layout. If a preview cannot be matched to its window, the pages slide together.
-
-**Known visual issue.** When opening the overview, a full-size window may briefly reappear behind its preview. You can see this around 1.6 seconds into the recording.
 
 ## Check compatibility
 
