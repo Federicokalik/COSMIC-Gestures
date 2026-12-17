@@ -1,0 +1,32 @@
+name: Checks
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test installer and rollback without touching host packages
+        run: bash tests/check.sh
+      - name: Fetch pinned compositor
+        run: |
+          git init "$RUNNER_TEMP/cosmic-comp"
+          git -C "$RUNNER_TEMP/cosmic-comp" fetch --no-tags --depth=1 https://github.com/pop-os/cosmic-comp.git 0681eaf68324d2afd8cac175d1e10a22b7d34cdf
+          git -C "$RUNNER_TEMP/cosmic-comp" checkout --detach FETCH_HEAD
+      - name: Check patch, motion and release trajectories
+        run: bash tests/patch.sh "$RUNNER_TEMP/cosmic-comp"
+      - name: Install COSMIC build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev libdisplay-info-dev libpixman-1-dev libfontconfig-dev libclang-dev libxcb1-dev meson ninja-build
+      - name: Check patched compositor
+        run: |
+          cd "$RUNNER_TEMP/cosmic-comp"
+          git apply "$GITHUB_WORKSPACE/patches/overview-gestures-v8.patch"
+          cargo check --locked

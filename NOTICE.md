@@ -1,0 +1,19 @@
+# Licensing and provenance
+
+Copyright © 2026 Federico Calicchia. The original installer, helper tools,
+tests and documentation are available under the [MIT License](LICENSE).
+
+The patch in `patches/` modifies [System76's COSMIC compositor](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf).
+Upstream authors retain their rights. The patch and the Arch recipe in
+`packaging/arch/` use [GPL-3.0-only](LICENSES/GPL-3.0-only.txt). The resulting
+modified compositor is distributed under GPL-3.0-only. The standalone shell
+archive contains both sets of files and preserves their respective terms.
+The GPL text in the extracted archive is named `GPL-3.0-only.txt`.
+
+Federico Calicchia modified the compositor on 16 December 2026 to implement
+interactive three-finger gestures, overview and app-library transitions,
+adaptive workspace switching, dock rendering and motion tests. Apply the
+patch to commit `0681eaf68324d2afd8cac175d1e10a22b7d34cdf` of `pop-os/cosmic-comp`.
+
+COSMIC Gestures is an independent project. The names, desktop artwork and
+application icons shown in screenshots belong to their respective owners.

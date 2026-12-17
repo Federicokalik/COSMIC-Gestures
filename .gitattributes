@@ -1,0 +1,8 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.patch -text
+PKGBUILD text eol=lf
+*.png binary
+
+*.gif binary
+*.mp4 binary

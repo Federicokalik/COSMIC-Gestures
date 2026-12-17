@@ -1,0 +1,10 @@
+/build/
+/captures/
+/dist/
+*.pkg.tar.*
+*.log
+*.mp4
+*.webm
+__pycache__/
+
+!docs/media/cosmic-gestures.mp4
