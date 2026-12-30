@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 pkgname=cosmic-comp
 pkgver=1.12.0
-pkgrel=1.9
+pkgrel=1.10
 pkgdesc='COSMIC compositor with experimental three-finger workspace and overview gestures'
 arch=('x86_64')
 url='https://github.com/pop-os/cosmic-comp'
@@ -12,15 +12,15 @@ depends=('fontconfig' 'libgcc' 'glibc' 'libdisplay-info' 'libseat.so=1-64'
 makedepends=('rust' 'git' 'just' 'lld')
 options=('!lto' '!debug')
 source=('cosmic-comp::git+https://github.com/pop-os/cosmic-comp.git#commit=0681eaf68324d2afd8cac175d1e10a22b7d34cdf'
-        'overview-gestures-v8.patch')
+        'overview-gestures-v9.patch')
 sha256sums=('SKIP'
-            '9326a8ffaf76e4d21fae3b7e2482b87394b2774ee834f3e1345fa6ae8e12f437')
+            '7935a3106f533d35dc642d96766b0f1bcc47fc859e237b7e9511df879e77612b')
 prepare() {
     cd "$srcdir/cosmic-comp"
     [[ "$(git rev-parse HEAD)" == 0681eaf68324d2afd8cac175d1e10a22b7d34cdf ]]
     [[ "$(git hash-object src/input/mod.rs)" == 496fa07660166c461aa7bbfc7e96e78cc2b021fe ]]
-    git apply --check "$srcdir/overview-gestures-v8.patch"
-    git apply "$srcdir/overview-gestures-v8.patch"
+    git apply --check "$srcdir/overview-gestures-v9.patch"
+    git apply "$srcdir/overview-gestures-v9.patch"
 }
 build() {
     cd "$srcdir/cosmic-comp"
@@ -36,4 +36,6 @@ package() {
     cd "$srcdir/cosmic-comp"
     export CARGO_TARGET_DIR="$srcdir/cosmic-comp/target"
     just rootdir="$pkgdir" install
+    install -d "$pkgdir/usr/share/cosmic-gestures"
+    printf '%s\n' '1' > "$pkgdir/usr/share/cosmic-gestures/preferences-version"
 }

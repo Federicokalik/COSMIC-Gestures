@@ -1,0 +1,246 @@
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 496fa07..c128e43 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -95,6 +95,7 @@ use std::{
+ 
+ pub mod actions;
+ pub mod gestures;
++mod overview_gesture;
+ pub mod tablet_emu;
+ 
+ /// Identifies the input backend instance an event came from, used to disambiguate device ids
+@@ -1202,8 +1203,40 @@ impl State {
+                     .cloned();
+                 if let Some(seat) = maybe_seat {
+                     self.common.idle_notifier_state.notify_activity(&seat);
+-                    if event.fingers() >= 3 && !workspace_overview_is_open(&seat.active_output()) {
+-                        self.common.gesture_state = Some(GestureState::new(event.fingers()));
++                    let open = workspace_overview_is_open(&seat.active_output());
++                    let grid = crate::utils::quirks::app_grid_is_open(&seat.active_output());
++                    // Keep the current flight until vertical direction is
++                    // known. A tap or horizontal movement cannot snap a page.
++                    let (can_interact, reverse_settle) = {
++                        let shell = self.common.shell.read();
++                        let prev = shell.workspace_overview_progress;
++                        let reverse = event.fingers() == 3
++                            && grid
++                            && prev.is_some_and(|s| s.reversible() && (open || s.direct_apps));
++                        let chain = event.fingers() == 3
++                            && open
++                            && !grid
++                            && prev.is_some_and(|s| s.next_swipe_ready());
++                        (
++                            shell.session_lock.is_none()
++                                && (prev.is_none() || reverse || chain)
++                                && seat
++                                    .get_pointer()
++                                    .is_some_and(|pointer| !pointer.is_grabbed()),
++                            reverse,
++                        )
++                    };
++                    let prefs = self.common.config.gesture_preferences;
++                    if can_interact
++                        && ((event.fingers() == 3 && prefs.capture(open, grid))
++                            || (event.fingers() >= 4 && !open))
++                    {
++                        let mut gesture = GestureState::new(event.fingers());
++                        gesture.preferences = prefs;
++                        gesture.overview_open = open;
++                        gesture.grid_open = grid;
++                        gesture.reverse_settle = reverse_settle;
++                        self.common.gesture_state = Some(gesture);
+                     } else {
+                         let serial = SERIAL_COUNTER.next_serial();
+                         let pointer = seat.get_pointer().unwrap();
+@@ -1245,7 +1278,55 @@ impl State {
+                                 true
+                             };
+                             activate_action = match gesture_state.fingers {
+-                                3 => None, // TODO: 3 finger gestures
++                                3 if gesture_state.reverse_settle => {
++                                    match gesture_state.direction {
++                                        Some(Direction::Down) => Some(SwipeAction::HideGrid),
++                                        Some(Direction::Up) => Some(SwipeAction::ShowGrid),
++                                        _ => None,
++                                    }
++                                }
++                                3 if gesture_state.grid_open => match gesture_state.direction {
++                                    Some(Direction::Down) => Some(SwipeAction::HideGrid),
++                                    Some(Direction::Left) => Some(if natural_scroll {
++                                        SwipeAction::OverviewNext
++                                    } else {
++                                        SwipeAction::OverviewPrev
++                                    }),
++                                    Some(Direction::Right) => Some(if natural_scroll {
++                                        SwipeAction::OverviewPrev
++                                    } else {
++                                        SwipeAction::OverviewNext
++                                    }),
++                                    _ => None,
++                                },
++                                3 => match (gesture_state.direction, gesture_state.overview_open) {
++                                    (Some(Direction::Up), true) => Some(SwipeAction::ShowGrid),
++                                    (Some(Direction::Up), false) => Some(SwipeAction::ShowOverview),
++                                    (Some(Direction::Down), true) => {
++                                        Some(SwipeAction::HideOverview)
++                                    }
++                                    (Some(Direction::Left), true) => Some(if natural_scroll {
++                                        SwipeAction::OverviewNext
++                                    } else {
++                                        SwipeAction::OverviewPrev
++                                    }),
++                                    (Some(Direction::Right), true) => Some(if natural_scroll {
++                                        SwipeAction::OverviewPrev
++                                    } else {
++                                        SwipeAction::OverviewNext
++                                    }),
++                                    (Some(Direction::Left), false) => Some(if natural_scroll {
++                                        SwipeAction::NextWorkspace
++                                    } else {
++                                        SwipeAction::PrevWorkspace
++                                    }),
++                                    (Some(Direction::Right), false) => Some(if natural_scroll {
++                                        SwipeAction::PrevWorkspace
++                                    } else {
++                                        SwipeAction::NextWorkspace
++                                    }),
++                                    _ => None,
++                                },
+                                 4 => {
+                                     if self.common.config.cosmic_conf.workspaces.workspace_layout
+                                         == WorkspaceLayout::Horizontal
+@@ -1290,6 +1371,23 @@ impl State {
+                                 _ => None,
+                             };
+ 
++                            if gesture_state.fingers == 3 {
++                                let prefs = gesture_state.preferences;
++                                activate_action = activate_action.filter(|action| match action {
++                                    SwipeAction::NextWorkspace | SwipeAction::PrevWorkspace => {
++                                        prefs.desktop_swipe
++                                    }
++                                    SwipeAction::OverviewNext | SwipeAction::OverviewPrev => {
++                                        prefs.overview_swipe
++                                    }
++                                    SwipeAction::ShowGrid | SwipeAction::HideGrid => {
++                                        prefs.overview && prefs.apps
++                                    }
++                                    SwipeAction::ShowOverview | SwipeAction::HideOverview => {
++                                        prefs.overview
++                                    }
++                                });
++                            }
+                             gesture_state.action = activate_action;
+                         }
+ 
+@@ -1318,6 +1416,24 @@ impl State {
+                     if let Some(action) = activate_action {
+                         self.handle_swipe_action(action, &seat);
+                     }
++                    if let Some(gesture) = self.common.gesture_state.as_ref()
++                        && let Some(
++                            action @ (SwipeAction::ShowOverview
++                            | SwipeAction::HideOverview
++                            | SwipeAction::ShowGrid
++                            | SwipeAction::HideGrid),
++                        ) = gesture.action
++                    {
++                        let delta = gesture.delta;
++                        self.update_overview_swipe(action, delta);
++                    } else if let Some(gesture) = self.common.gesture_state.as_ref()
++                        && matches!(
++                            gesture.action,
++                            Some(SwipeAction::OverviewNext | SwipeAction::OverviewPrev)
++                        )
++                    {
++                        self.update_space_slide(&seat.active_output(), gesture.delta);
++                    }
+                 }
+             }
+             InputEvent::GestureSwipeEnd { event, .. } => {
+@@ -1332,6 +1448,16 @@ impl State {
+                     self.common.idle_notifier_state.notify_activity(&seat);
+                     if let Some(ref gesture_state) = self.common.gesture_state {
+                         match gesture_state.action {
++                            Some(SwipeAction::OverviewNext | SwipeAction::OverviewPrev) => {
++                                let velocity = gesture_state.overview_release_velocity(
++                                    Duration::from_millis(event.time().millis() as u64),
++                                );
++                                self.finish_space_slide(
++                                    &seat.active_output(),
++                                    velocity,
++                                    event.cancelled(),
++                                );
++                            }
+                             Some(SwipeAction::NextWorkspace) | Some(SwipeAction::PrevWorkspace) => {
+                                 let velocity = gesture_state.velocity();
+                                 let norm_velocity =
+@@ -1348,6 +1474,49 @@ impl State {
+                                     &mut self.common.workspace_state.update(),
+                                 );
+                             }
++                            Some(
++                                action @ (SwipeAction::ShowOverview
++                                | SwipeAction::HideOverview
++                                | SwipeAction::ShowGrid
++                                | SwipeAction::HideGrid),
++                            ) => {
++                                // The projected end position allows a deliberate quick swipe;
++                                // reversing the fingers before release still cancels it.
++                                let velocity = gesture_state.overview_release_velocity(
++                                    Duration::from_millis(event.time().millis() as u64),
++                                );
++                                let complete = gestures::overview_motion::completes(
++                                    gesture_state.delta,
++                                    velocity,
++                                    event.cancelled(),
++                                );
++                                let target_open = match action {
++                                    SwipeAction::ShowOverview | SwipeAction::ShowGrid => complete,
++                                    SwipeAction::HideOverview | SwipeAction::HideGrid => !complete,
++                                    _ => unreachable!(),
++                                };
++                                let signed_velocity = if matches!(
++                                    action,
++                                    SwipeAction::HideOverview | SwipeAction::HideGrid
++                                ) {
++                                    -velocity
++                                } else {
++                                    velocity
++                                };
++                                let target_open = self
++                                    .common
++                                    .shell
++                                    .read()
++                                    .workspace_overview_progress
++                                    .map_or(target_open, |s| {
++                                        s.release(signed_velocity, event.cancelled(), target_open)
++                                    });
++                                self.finish_overview_swipe(
++                                    target_open,
++                                    signed_velocity,
++                                    seat.active_output(),
++                                );
++                            }
+                             _ => {}
+                         }
+                         self.common.gesture_state = None;
+@@ -2821,7 +2990,7 @@ impl State {
+             .zip(previous_idx)
+             .map(|((w, start), idx)| (w.handle, idx, start));
+         let workspace = (workspace.handle, idx);
+-        let element_filter = if workspace_overview_is_open(output) {
++        let element_filter = if crate::utils::quirks::overview_scene_is_open(output) {
+             ElementFilter::LayerShellOnly
+         } else {
+             ElementFilter::All
+@@ -2950,7 +3119,7 @@ impl State {
+             .map(|((w, start), idx)| (w.handle, idx, start));
+         let workspace = (workspace.handle, idx);
+ 
+-        let element_filter = if workspace_overview_is_open(output) {
++        let element_filter = if crate::utils::quirks::overview_scene_is_open(output) {
+             ElementFilter::LayerShellOnly
+         } else {
+             ElementFilter::All

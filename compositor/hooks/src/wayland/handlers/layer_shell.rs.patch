@@ -1,0 +1,16 @@
+diff --git a/src/wayland/handlers/layer_shell.rs b/src/wayland/handlers/layer_shell.rs
+index 9653557..7777143 100644
+--- a/src/wayland/handlers/layer_shell.rs
++++ b/src/wayland/handlers/layer_shell.rs
+@@ -72,6 +72,11 @@ impl WlrLayerShellHandler for State {
+                     .layer_for_surface(surface.wl_surface(), WindowSurfaceType::TOPLEVEL)
+                     .unwrap()
+                     .clone();
++                if layer.namespace() == crate::utils::quirks::WORKSPACE_OVERVIEW_NAMESPACE
++                    && let Some(set) = shell.workspaces.sets.get_mut(&output)
++                {
++                    set.overview_slide = None;
++                }
+                 map.unmap_layer(&layer);
+             }
+ 

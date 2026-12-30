@@ -1,0 +1,72 @@
+diff --git a/src/wayland/protocols/overlap_notify.rs b/src/wayland/protocols/overlap_notify.rs
+index 6bdbd47..aefaf11 100644
+--- a/src/wayland/protocols/overlap_notify.rs
++++ b/src/wayland/protocols/overlap_notify.rs
+@@ -95,6 +95,9 @@ impl OverlapNotifyState {
+     {
+         let active_workspaces: Vec<_> = state.active_workspaces().collect();
+         for output in state.outputs() {
++            // Query this before locking the layer map (non-reentrant). Hidden
++            // windows must not send an OnOverlap dock back off screen.
++            let grid_visible = crate::utils::quirks::app_grid_is_open(&output);
+             let map = layer_map_for_output(&output);
+ 
+             for layer_surface in map.layers() {
+@@ -113,23 +116,24 @@ impl OverlapNotifyState {
+                             .as_local()
+                             .to_global(&output);
+ 
+-                        for window in
+-                            state
+-                                .toplevel_info_state()
+-                                .registered_toplevels()
+-                                .filter(|w| {
+-                                    let state = w
+-                                        .user_data()
+-                                        .get::<ToplevelState>()
+-                                        .unwrap()
+-                                        .lock()
+-                                        .unwrap();
+-
+-                                    w.is_sticky()
+-                                        || active_workspaces.iter().any(|active_workspace| {
+-                                            state.in_workspace(active_workspace)
+-                                        })
+-                                })
++                        let keep_dock = grid_visible && layer_surface.namespace() == "Dock";
++                        for window in state
++                            .toplevel_info_state()
++                            .registered_toplevels()
++                            .filter(|_| !keep_dock)
++                            .filter(|w| {
++                                let state = w
++                                    .user_data()
++                                    .get::<ToplevelState>()
++                                    .unwrap()
++                                    .lock()
++                                    .unwrap();
++
++                                w.is_sticky()
++                                    || active_workspaces.iter().any(|active_workspace| {
++                                        state.in_workspace(active_workspace)
++                                    })
++                            })
+                         {
+                             if let Some(window_geo) = window.global_geometry()
+                                 && let Some(intersection) = layer_geo.intersection(window_geo)
+@@ -145,6 +149,15 @@ impl OverlapNotifyState {
+                         }
+ 
+                         for other_surface in map.layers().filter(|s| *s != layer_surface) {
++                            if keep_dock
++                                && matches!(
++                                    other_surface.namespace(),
++                                    crate::utils::quirks::GRID_NAMESPACE
++                                        | crate::utils::quirks::WORKSPACE_OVERVIEW_NAMESPACE
++                                )
++                            {
++                                continue;
++                            }
+                             if other_surface.wl_surface().id() == layer_surface.wl_surface().id() {
+                                 continue;
+                             }

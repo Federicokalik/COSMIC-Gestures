@@ -1,0 +1,77 @@
+diff --git a/src/shell/workspace.rs b/src/shell/workspace.rs
+index 5c03f3f..bce4e9b 100644
+--- a/src/shell/workspace.rs
++++ b/src/shell/workspace.rs
+@@ -1623,6 +1623,7 @@ impl Workspace {
+         renderer: &mut R,
+         last_active_seat: &Seat<State>,
+         render_focus: bool,
++        desktop_alpha: f32,
+         overview: (OverviewMode, Option<(SwapIndicator, Option<&Tree<Data>>)>),
+         resize_indicator: Option<(ResizeMode, ResizeIndicator)>,
+         indicator_thickness: u8,
+@@ -1717,7 +1718,7 @@ impl Workspace {
+                     renderer,
+                     render_loc,
+                     output_scale.into(),
+-                    alpha,
++                    alpha * desktop_alpha,
+                     Some(true),
+                     scanout_node,
+                     false,
+@@ -1785,7 +1786,7 @@ impl Workspace {
+                     .flatten(),
+                 resize_indicator.clone(),
+                 indicator_thickness,
+-                alpha,
++                alpha * desktop_alpha,
+                 theme,
+                 scanout_node,
+                 &mut |elem| push(elem.into()),
+@@ -1820,6 +1821,7 @@ impl Workspace {
+                     })
+                     .flatten(),
+                 zone,
++                desktop_alpha,
+                 overview,
+                 resize_indicator,
+                 indicator_thickness,
+@@ -1854,6 +1856,7 @@ impl Workspace {
+         renderer: &mut R,
+         last_active_seat: &Seat<State>,
+         render_focus: bool,
++        desktop_alpha: f32,
+         overview: (OverviewMode, Option<(SwapIndicator, Option<&Tree<Data>>)>),
+         theme: &CosmicTheme,
+         scanout_node: Option<DrmNode>,
+@@ -1924,7 +1927,7 @@ impl Workspace {
+                 renderer,
+                 render_loc,
+                 output_scale.into(),
+-                alpha,
++                alpha * desktop_alpha,
+                 scanout_node,
+                 0,
+                 &mut |elem| push(WorkspaceRenderElement::FullscreenPopup(elem.into())),
+@@ -1961,14 +1964,19 @@ impl Workspace {
+                 OverviewMode::None => 1.0,
+             };
+ 
+-            self.floating_layer
+-                .render_popups(renderer, alpha, scanout_node, &mut |elem| push(elem.into()));
++            self.floating_layer.render_popups(
++                renderer,
++                alpha * desktop_alpha,
++                scanout_node,
++                &mut |elem| push(elem.into()),
++            );
+ 
+             //tiling surfaces
+             self.tiling_layer.render_popups(
+                 renderer,
+                 render_focus.then_some(last_active_seat),
+                 zone,
++                desktop_alpha,
+                 overview,
+                 theme,
+                 scanout_node,

@@ -1,0 +1,17 @@
+diff --git a/src/wayland/handlers/session_lock.rs b/src/wayland/handlers/session_lock.rs
+index c4e93ec..4353331 100644
+--- a/src/wayland/handlers/session_lock.rs
++++ b/src/wayland/handlers/session_lock.rs
+@@ -32,6 +32,12 @@ impl SessionLockHandler for State {
+ 
+         let ext_session_lock = locker.ext_session_lock().clone();
+         locker.lock();
++        shell.workspace_overview_progress = None;
++        for set in shell.workspaces.sets.values_mut() {
++            set.overview_slide = None;
++            set.dock_hidden = 0;
++        }
++        self.common.gesture_state = None;
+         shell.session_lock = Some(SessionLock {
+             ext_session_lock,
+             surfaces: HashMap::new(),

@@ -8,3 +8,5 @@
 __pycache__/
 
 !docs/media/cosmic-gestures.mp4
+
+/manager/target/

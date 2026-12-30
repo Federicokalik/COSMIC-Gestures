@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Federico Calicchia
-# COSMIC Gestures 0.8.0-alpha. The separate compositor patch and recipe are GPL-3.0-only.
+# COSMIC Gestures 0.9.0-dev. The separate compositor patch and recipe are GPL-3.0-only.
 set -euo pipefail
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'HELP'
-COSMIC Gestures 0.8.0-alpha | cosmic-comp 1.12.0
+COSMIC Gestures 0.9.0-dev | cosmic-comp 1.12.0
   --detect              Print distribution, Linux family and architecture
   --check               Check installed versions and prerequisites without writing
   --prepare-only        Export a verified patch and PKGBUILD
@@ -85,22 +85,23 @@ versions() {
     done
     epoch=0
     [[ $current != *:* ]] || epoch=${current%%:*}
-    target=1.12.0-1.9
+    target=1.12.0-1.10
     [[ $epoch == 0 ]] || target=$epoch:$target
     [[ $(vercmp "$target" "$current") != -1 ]] || fail 'A newer revision is installed. Refusing to downgrade.'
 }
 # BEGIN SOURCES
 copy_sources() {
     cp -- "$base/packaging/arch/PKGBUILD" "$work/PKGBUILD"
-    cp -- "$base/patches/$patch" "$work/$patch"
+    need python3
+    python3 "$base/tools/compose.py" "$work/$patch"
     cp -- "$base/tools/settings.py" "$work/settings.py"
 }
 # END SOURCES
 verify_sources() {
     (
         cd -- "$work"
-        printf '%s  %s\n' '9326a8ffaf76e4d21fae3b7e2482b87394b2774ee834f3e1345fa6ae8e12f437' "$patch" \
-            'ea2109f957b9dec768f91908b92e598347b640c184071408de3efc6a81c3b2c1' PKGBUILD '7d13460b95bf683a049d2bc857e299f6c44c3b1cf157a062ab8a22ead2f6d9ca' settings.py | sha256sum -c -
+        printf '%s  %s\n' '7935a3106f533d35dc642d96766b0f1bcc47fc859e237b7e9511df879e77612b' "$patch" \
+            '2c016a953382ee6f34cec60f30841927e03911573b72a5292f5c0cae6ba5caa2' PKGBUILD '7d13460b95bf683a049d2bc857e299f6c44c3b1cf157a062ab8a22ead2f6d9ca' settings.py | sha256sum -c -
     )
 }
 
@@ -157,7 +158,7 @@ restore() {
     old=$(<"$dest/original.version")
     new=$(<"$dest/target.version")
     expected=$(<"$dest/target.binary")
-    [[ ${new#*:} == 1.12.0-1.9 && ${old#*:} == 1.12.0-* ]] || fail 'Unexpected rollback versions.'
+    [[ ( ${new#*:} == 1.12.0-1.10 || ${new#*:} == 1.12.0-1.9 ) && ${old#*:} == 1.12.0-* ]] || fail 'Unexpected rollback versions.'
     [[ $(file_sha "$pkg") == "$(<"$dest/original.sha256")" ]] || fail 'Backup checksum mismatch.'
     valid_archive "$pkg" "$old" || fail 'Unexpected backup metadata.'
     if [[ $(pacman -Q cosmic-comp) == "cosmic-comp $new" && $(file_sha "$binary") == "$expected" ]]; then
@@ -175,7 +176,7 @@ restore() {
 
 main() {
     local action='' work='' provided='' jobs=2 horizontal=0 dock=0 original='' opt
-    local patch=overview-gestures-v8.patch base binary=/usr/bin/cosmic-comp
+    local patch=overview-gestures-v9.patch base binary=/usr/bin/cosmic-comp
     local distro family arch current epoch target
     local -a files
     while (($#)); do
@@ -233,7 +234,7 @@ main() {
     if [[ -z $work ]]; then
         local parent=${XDG_DATA_HOME:-"$HOME/.local/share"}/cosmic-gestures
         mkdir -p -- "$parent"
-        work=$(mktemp -d "$parent/v8.XXXXXXXX")
+        work=$(mktemp -d "$parent/v9.XXXXXXXX")
     else
         mkdir -m700 -- "$work" || fail 'Choose a new working directory.'
     fi

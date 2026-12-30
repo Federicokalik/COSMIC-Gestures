@@ -1,0 +1,5 @@
+{
+  "arch": {"ids":["arch","cachyos","endeavouros","manjaro","garuda"], "suffix":"pkg.tar.zst", "system":"rolling"},
+  "popos": {"ids":["pop"], "suffix":"deb", "system":"24.04"},
+  "fedora": {"ids":["fedora"], "suffix":"rpm", "system":"44"}
+}

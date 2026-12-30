@@ -1,31 +1,71 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build a self-contained source installer without fetching anything."""
-from pathlib import Path
-import sys
+"""Reproducible, relocatable source archive. Never include local build or backup data."""
 
-project = Path(__file__).resolve().parents[1]
-output = Path(sys.argv[1]) if len(sys.argv) > 1 else project / "dist/cosmic-gestures.sh"
-if output.resolve() == project / "cosmic-gestures.sh":
-    raise SystemExit("Choose an output path outside the source file.")
-text = (project / "cosmic-gestures.sh").read_text()
-head, tail = text.split("# BEGIN SOURCES\n")
-tail = tail.split("# END SOURCES\n")[1]
-head = head.replace("SPDX-License-Identifier: MIT", "SPDX-License-Identifier: MIT AND GPL-3.0-only", 1)
-blocks = ["copy_sources() {\n"]
-for source, target in [
-    ("packaging/arch/PKGBUILD", "PKGBUILD"),
-    ("patches/overview-gestures-v8.patch", "overview-gestures-v8.patch"),
-    ("tools/settings.py", "settings.py"),
-    ("LICENSE", "LICENSE"),
-    ("LICENSES/GPL-3.0-only.txt", "GPL-3.0-only.txt"),
-    ("NOTICE.md", "NOTICE.md"),
-]:
-    data = (project / source).read_text()
-    marker = "CG_END_" + str(len(blocks))
-    if marker in data.splitlines() or not data.endswith("\n"):
-        raise ValueError(source)
-    blocks.append(f"""    cat > "$work/{target}" <<'{marker}'\n{data}{marker}\n""")
+import gzip
+import io
+import sys
+import tarfile
+from pathlib import Path
+
+import compose
+
+root = compose.ROOT
+output = (
+    Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dist/cosmic-gestures.tar.gz"
+)
+if output.suffix != ".gz":
+    raise SystemExit("Expected a .tar.gz output")
+files = [
+    root / name
+    for name in (
+        "cosmic-gestures.sh",
+        "install.sh",
+        "README.md",
+        "LICENSE",
+        "NOTICE.md",
+        "manager/README.md",
+        "docs/releases.md",
+        "manager/Cargo.toml",
+        "manager/Cargo.lock",
+        "manager/menu.py",
+        "manager/transaction.sh",
+    )
+]
+for folder in (
+    "manager/src",
+    "compositor",
+    "compatibility",
+    "installer",
+    "packaging",
+    "tools",
+    "LICENSES",
+    "tests",
+):
+    files.extend(
+        f
+        for f in (root / folder).rglob("*")
+        if f.is_file()
+        and (
+            f.suffix in {".rs", ".patch", ".py", ".sh", ".txt", ".json"}
+            or f.name in {"PKGBUILD", "release.pem"}
+        )
+    )
 output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(head + "".join(blocks) + "}\n" + tail)
-output.chmod(0o755)
+with (
+    output.open("wb") as stream,
+    gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as gz,
+    tarfile.open(fileobj=gz, mode="w") as archive,
+):
+    for f in sorted(files):
+        if f.is_symlink():
+            raise ValueError(f)
+        entry = tarfile.TarInfo("cosmic-gestures/" + f.relative_to(root).as_posix())
+        entry.size = f.stat().st_size
+        entry.mode = 0o755 if f.stat().st_mode & 0o111 else 0o644
+        with f.open("rb") as source:
+            archive.addfile(entry, source)
+    patch = compose.render().encode()
+    entry = tarfile.TarInfo("cosmic-gestures/overview-gestures-v9.patch")
+    entry.size = len(patch)
+    archive.addfile(entry, io.BytesIO(patch))
