@@ -56,6 +56,23 @@ class Profiles(unittest.TestCase):
         self.assertFalse(catalog.matches(BUILD, dict(STATE, profile="popos")))
         self.assertFalse(catalog.matches(BUILD, dict(STATE, system="45")))
 
+    def test_cachyos_rebuild(self):
+        src = {
+            "cosmic-comp": "1:1.12.0-2",
+            "cosmic-workspaces": "2:1.12.0-1",
+            "cosmic-app-library": "1:1.12.0-1",
+        }
+        item = dict(BUILD, versions=src, target="1:1.12.0-2.100")
+        state = dict(STATE, versions={k: v + ".1" for k, v in src.items()})
+        with patch("platform.freedesktop_os_release", return_value={"ID": "arch"}):
+            self.assertFalse(catalog.matches(item, state))
+        with patch("platform.freedesktop_os_release", return_value={"ID": "cachyos"}):
+            self.assertTrue(catalog.matches(item, state))
+            state["versions"]["cosmic-comp"] = item["target"]
+            self.assertTrue(catalog.matches(item, state))
+            state["versions"]["cosmic-workspaces"] = "2:1.12.0-1.2"
+            self.assertFalse(catalog.matches(item, state))
+
     def test_offline_commands(self):
         for name, cmd in [("arch", "pacman"), ("popos", "dpkg"), ("fedora", "rpm")]:
             self.assertEqual(platforms.adapter(name).command("backup", True)[0], cmd)

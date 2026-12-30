@@ -2,6 +2,7 @@
 """Release metadata is untrusted until verified against the installed public key."""
 
 import json
+import platform
 import re
 import subprocess as sp
 import tempfile
@@ -100,14 +101,26 @@ def matches(item, state, manager=False):
     if manager:
         return True
     versions = state["versions"]
-    return (
-        all(series(v) == item["cosmic"] for v in versions.values())
-        and all(
-            versions.get(k) == v
-            for k, v in item["versions"].items()
-            if k != "cosmic-comp"
-        )
-        and versions["cosmic-comp"] in (item["versions"]["cosmic-comp"], item["target"])
+    if not all(series(v) == item["cosmic"] for v in versions.values()):
+        return False
+    source = item["versions"]
+    profiles = [source]
+    # CachyOS rebuilds each of these Arch revisions with a .1 suffix.
+    # Preserve the actual package identity for backup and offline recovery.
+    if (
+        item["profile"] == "arch"
+        and source
+        == {
+            "cosmic-comp": "1:1.12.0-2",
+            "cosmic-workspaces": "2:1.12.0-1",
+            "cosmic-app-library": "1:1.12.0-1",
+        }
+        and platform.freedesktop_os_release().get("ID") == "cachyos"
+    ):
+        profiles.append({k: v + ".1" for k, v in source.items()})
+    return any(
+        versions == profile or versions == {**profile, "cosmic-comp": item["target"]}
+        for profile in profiles
     )
 
 

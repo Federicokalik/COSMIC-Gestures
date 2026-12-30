@@ -29,7 +29,9 @@ Developed on CachyOS. This experimental patch replaces the system `cosmic-comp` 
 
 GitHub Actions monitors stable COSMIC tags and tests each distribution independently. Successful profiles can publish **automatic prereleases**. These builds may have passed automated checks without a live desktop test. Only the maintainer promotes a prerelease to stable. See [release setup and validation](docs/releases.md).
 
-The new pipeline is under development. Until the signing key and release jobs are configured, no signed builds are available through this checkout. Only install a build matching your distribution, architecture and exact COSMIC revisions.
+Find signed builds under [Releases](https://github.com/Federicokalik/COSMIC-Gestures/releases). Download `install.sh` from the prerelease to install only the manager. Avoid installing the raw compositor package directly, since doing so skips backup and compatibility checks. The manager verifies the catalog against the [public key](compatibility/release.pem) and checks package hashes before installation.
+
+The Arch 1.12.0 profile also recognizes the matching CachyOS rebuilds of cosmic-comp 1:1.12.0-2.1, cosmic-workspaces 2:1.12.0-1.1 and cosmic-app-library 1:1.12.0-1.1. This combination is experimental. Keep the matching original package in the Pacman cache for backup.
 
 | Target | Package | Validation |
 | --- | --- | --- |
