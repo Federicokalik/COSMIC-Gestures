@@ -45,6 +45,14 @@ bash tests/check.sh
 bash tests/patch.sh upstream "$sha"
 python3 tools/compose.py /tmp/gestures.patch --commit "$sha"
 git -C upstream apply /tmp/gestures.patch
+# Arch's 1.12.0-2 binding update is needed only with the newer system ABI.
+if [[ $sha == 0681eaf68324d2afd8cac175d1e10a22b7d34cdf ]] &&
+   pkg-config --atleast-version=0.4 libdisplay-info; then
+    patch=compatibility/arch/libdisplay-info-0.4.patch
+    echo "d53963550416a4ea50ba5633a79ad60fded11fe94915a3a00b4de6a1c1efd7a174fcf42255edf321d7ca3028e8eaeeeabffd9a2b6667919abf971a6cd86bf7e1  $patch" | b2sum -c -
+    # The published Arch patch was based on a later Smithay pin. Adjust context only.
+    sed 's/rev = "840be4e"/rev = "8a27023"/' "$patch" | git -C upstream apply -
+fi
 (cd upstream && cargo check --locked && just build-release --locked)
 cargo test --locked --manifest-path manager/Cargo.toml
 cargo build --locked --release --manifest-path manager/Cargo.toml

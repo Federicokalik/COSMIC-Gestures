@@ -17,3 +17,7 @@ patch to commit `0681eaf68324d2afd8cac175d1e10a22b7d34cdf` of `pop-os/cosmic-com
 
 COSMIC Gestures is an independent project. The names, desktop artwork and
 application icons shown in screenshots belong to their respective owners.
+
+The [libdisplay-info 0.4 compatibility patch](compatibility/arch/libdisplay-info-0.4.patch)
+by Reilly Brogan is preserved from the [Arch Linux cosmic-comp package](https://gitlab.archlinux.org/archlinux/packaging/packages/cosmic-comp/-/tree/main)
+for COSMIC 1.12.0. Its embedded attribution and the compositor's GPL-3.0-only terms apply.
