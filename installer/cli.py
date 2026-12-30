@@ -37,7 +37,7 @@ def main(args):
         except (ValueError, OSError, sp.SubprocessError):
             state = None
         for token, item, pre, ok in catalog.choices(catalog.releases(), state):
-            label = "Prerelease" if pre else "Stabile"
+            label = "Nightly" if pre else "Stabile"
             if not ok:
                 label += " · Incompatibile"
             print(

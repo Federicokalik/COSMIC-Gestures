@@ -1,27 +1,29 @@
-# COSMIC Gestures per COSMIC 1.12.0 e versioni successive
+# COSMIC Gestures 0.9 · Nightly
 
-Il gestore è scritto in Rust con libcosmic. È un’app di configurazione. Puoi chiuderla dopo aver salvato le preferenze.
+Il gestore configura le gesture a tre dita di COSMIC. Le preferenze valgono per il singolo utente. Attivare il tweak sostituisce il pacchetto di sistema `cosmic-comp` per tutti gli utenti.
 
-## Avvio
+## Installazione
 
-Dalla radice del progetto, se esiste già il binario, basta eseguire il secondo comando.
+Da una sessione COSMIC, esegui il comando senza sudo.
 
 ```bash
-cargo build --locked --manifest-path manager/Cargo.toml -j 2
-./manager/target/debug/cosmic-gestures
+curl -fsSL https://raw.githubusercontent.com/Federicokalik/COSMIC-Gestures/main/install.sh | bash
 ```
 
-Per aggiungerlo alle applicazioni del tuo utente, esegui `python3 manager/menu.py`. Per rimuovere solo la voce dal menu usa `python3 manager/menu.py --remove`. Il collegamento punta alla build locale. Se sposti il progetto, rimuovi il collegamento prima di spostarlo, poi ricompila e registralo di nuovo. Il gestore richiede questa cartella per aprire il programma di installazione.
+Conferma l’installazione del gestore, poi apri **COSMIC Gestures** dal menu delle applicazioni. Il compositor rimane invariato finché non confermi la sostituzione nel terminale.
 
 ## Prima attivazione
 
-Apri **Cerca su GitHub** per vedere le release firmate. La versione compatibile più recente viene preselezionata anche se è una prerelease automatica. Puoi scegliere un’altra build compatibile. Le release stabili richiedono l’approvazione del manutentore. Senza la chiave pubblica configurata, il gestore permette di salvare le preferenze ma blocca il download.
+1. Apri **Gestione → Cerca su GitHub**. Il gestore seleziona la build compatibile più recente. Una Nightly può precedere una stabile nella lista.
+2. Controlla la distribuzione e la versione, quindi scegli **Scarica e installa**. Puoi annullare il download.
+3. Leggi il riepilogo in COSMIC Terminal. Il gestore blocca l’installazione se manca il pacchetto precedente esatto o se le verifiche falliscono.
+4. Dopo la conferma salva il lavoro, esci dalla sessione e accedi di nuovo. Per le successive modifiche alle preferenze basta iniziare un nuovo gesto.
 
-Con **Scarica e installa** puoi seguire il download e annullarlo. Il terminale verifica la disponibilità del backup esatto e chiede conferma prima della sostituzione. Se la verifica fallisce, il gestore blocca l’installazione. Al termine accedi di nuovo a COSMIC.
+Il catalogo è firmato. Una Nightly supera i controlli automatici ma può ancora presentare problemi grafici. La promozione a stabile richiede l’approvazione del manutentore.
 
-Su Debian, Ubuntu e derivate la compatibilità è teorica e non testata. Segnala eventuali problemi nelle [issue del progetto](https://github.com/Federicokalik/COSMIC-Gestures/issues).
+Su Arch conserva il pacchetto originale nella cache di Pacman. Su Pop!_OS e Fedora il gestore può cercare la revisione esatta nei repository prima della sostituzione. Evita di installare direttamente il pacchetto del compositor.
 
-Se il pacchetto attuale manca nella cache di Pacman, il gestore cerca anche `build/rollback/cosmic-comp-<versione>-x86_64.pkg.tar.zst` nella radice del progetto. Usa esclusivamente un archivio fidato. La versione comprende l'eventuale epoch. Questo file locale è escluso da Git. In alternativa, usa l'installazione da terminale documentata nel [README](../README.md) con `--rollback-package` e conserva la directory di lavoro scelta.
+Su Debian, Ubuntu e derivate la compatibilità è teorica e non testata. Segnala eventuali [problemi](https://github.com/Federicokalik/COSMIC-Gestures/issues) indicando sistema, versioni e passaggi per riprodurli.
 
 ## Interruttori
 
@@ -49,6 +51,4 @@ La versione e il binario devono corrispondere al backup. Se Pacman ha nel fratte
 
 ## Sviluppo
 
-Apri la cartella che contiene `AGENTS.md` in Codex o Claude Code. Segui la [guida per lo sviluppo](../AGENTS.md) per rigenerare e collaudare la patch. La versione 0.9 è sperimentale. La schermata qui sotto è prodotta dai test con il renderer di libcosmic, con dati di esempio per la v8.
-
-![Preferenze di COSMIC Gestures](../docs/screenshots/manager.png)
+Per compilare il gestore e usare una copia locale consulta la [guida di sviluppo](../docs/development.md).

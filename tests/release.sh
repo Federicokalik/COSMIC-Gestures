@@ -39,8 +39,48 @@ for kind,pkg in [('manager','cosmic-gestures'),('compositor','cosmic-comp')]:
 PY
 python3 tools/publish.py
 test -s history
+grep -q 'COSMIC Gestures 0.9 · Nightly' history
+grep -qx -- '--prerelease' history
 grep -q "tag='cg-123-1'" publish/install.sh
 bash -n publish/install.sh
+# Exercise the bootstrap from a pipe without invoking a package manager.
+mkdir "$temp/bootstrap"
+printf '[{"tag_name":"cg-123-1","draft":false}]' >publish/releases
+export FIXTURE="$PWD/publish" PUBKEY="$PWD/compatibility/release.pem" REAL_PYTHON="$(command -v python3)"
+cat > "$temp/bootstrap/curl" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+url=${@: -3:1}
+out=${@: -1}
+case "$url" in
+    */release.pem) cp "$PUBKEY" "$out" ;;
+    */releases\?*) cp "$FIXTURE/releases" "$out" ;;
+    *) cp "$FIXTURE/${url##*/}" "$out" ;;
+esac
+MOCK
+cat > "$temp/bootstrap/python3" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+if [[ $1 == cosmic-gestures/installer/cli.py ]]; then
+    [[ -f $1 && $2 == manager ]]
+    cmp "$PUBKEY" cosmic-gestures/compatibility/release.pem
+    exit
+fi
+exec "$REAL_PYTHON" "$@"
+MOCK
+chmod +x "$temp/bootstrap/"*
+for script in install.sh publish/install.sh; do
+    sed -e "s/local key_hash=.*/local key_hash=$(sha256sum "$PUBKEY" | cut -d' ' -f1)/" \
+        -e 's@</dev/tty@</dev/null@' "$script" > "$temp/bootstrap/test.sh"
+    PATH="$temp/bootstrap:$PATH" bash "$temp/bootstrap/test.sh"
+done
+cp publish/catalog.sig "$temp/good.sig"
+printf 'invalid' > publish/catalog.sig
+if PATH="$temp/bootstrap:$PATH" bash "$temp/bootstrap/test.sh" >/dev/null 2>&1; then
+    echo 'Invalid catalog accepted' >&2
+    exit 1
+fi
+cp "$temp/good.sig" publish/catalog.sig
 PYTHONPATH=installer python3 - <<'PYTHON'
 import json
 from pathlib import Path

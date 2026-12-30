@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing verified prerelease to promote
+        description: Existing verified Nightly to promote
         required: true
         type: string
 permissions:
@@ -56,5 +56,5 @@ jobs:
           jq -r '.archive+"  cosmic-gestures.tar.gz"' catalog.json | sha256sum -c -
           jq -r '.installer+"  install.sh"' catalog.json | sha256sum -c -
           cd ..
-          gh release view "$TAG" --json body --jq .body | sed '1s/Automated prerelease/Stable release approved by maintainer/' > notes
-          gh release edit "$TAG" --prerelease=false --notes-file notes
+          gh release view "$TAG" --json body --jq .body | sed '1s/Nightly build/Stable release approved by maintainer/; s/compatible Nightly/compatible release/' > notes
+          gh release edit "$TAG" --prerelease=false --title "COSMIC Gestures 0.9 · Stable · $TAG" --notes-file notes

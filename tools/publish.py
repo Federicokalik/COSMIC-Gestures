@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess as sp
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,8 +127,10 @@ def publish():
         ],
         check=True,
     )
+    day = time.strftime("%Y-%m-%d", time.gmtime())
     notes = [
-        "Automated prerelease. Patch, motion, manager and native build checks passed for the profiles below.",
+        "Nightly build. Patch, motion, manager and native build checks passed for the profiles below.",
+        "To try it, download install.sh and run bash install.sh as your regular user. Open COSMIC Gestures and select the compatible Nightly. Do not install cosmic-comp directly, as that skips the recovery backup.",
         "Desktop gestures and offline recovery require separate session tests. Stable promotion requires maintainer approval.",
         "Debian and Ubuntu compatibility is theoretical and untested. Please report bugs in Issues.",
         "",
@@ -147,7 +150,7 @@ def publish():
             sha,
             "--prerelease",
             "--title",
-            "COSMIC Gestures " + tag,
+            f"COSMIC Gestures 0.9 · Nightly {day} · {tag}",
             "--notes",
             "\n".join(notes),
             *sorted(out.iterdir()),

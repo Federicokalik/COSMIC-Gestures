@@ -26,6 +26,8 @@ files = [
         "NOTICE.md",
         "manager/README.md",
         "docs/releases.md",
+        "docs/development.md",
+        "compositor/README.md",
         "manager/Cargo.toml",
         "manager/Cargo.lock",
         "manager/menu.py",

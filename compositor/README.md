@@ -1,6 +1,6 @@
 # Compositor source layout
 
-The base is [System76 cosmic-comp 1.12.0](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf). The release script is generated from two sets of inputs.
+The base is [System76 cosmic-comp 1.12.0](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf). The patch combines shared Rust modules with one integration diff per upstream file.
 
 | Change | Source |
 | --- | --- |
@@ -14,4 +14,6 @@ The base is [System76 cosmic-comp 1.12.0](https://github.com/pop-os/cosmic-comp/
 | Other changes to upstream files | [hooks/src](hooks/src/) |
 | Regression tests | [overview_reversal_tests.rs](overlay/src/input/gestures/overview_reversal_tests.rs) |
 
-Each new Rust file under `overlay/src` is copied to the same relative path in the patched source tree. Each file in `hooks/src` is a Git diff for a single existing file. Run `python3 tools/compose.py --refresh` at the repository root after changing those inputs. The [development guide](../AGENTS.md) explains how to work against an isolated upstream tree.
+Each new Rust file under `overlay/src` is copied to the same relative path in the patched source tree. Each file in `hooks/src` is a Git diff for a single existing file. Run `python3 tools/compose.py --refresh` at the repository root after changing those inputs. The [development guide](../docs/development.md) explains how to work against an isolated upstream tree.
+
+For Pop!_OS, `tools/compose.py --commit SHA OUTPUT` selects the matching files under `compatibility/popos/src` when the revision is known. The shared overlay stays unchanged. Package compatibility is checked separately from patch applicability.

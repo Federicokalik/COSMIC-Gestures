@@ -130,7 +130,7 @@ impl Drop for Browser {
 fn newest_compatible_including_preview() {
     let mut b = Browser::default();
     b.line("a 0 Incompatibile");
-    b.line("b 1 Prerelease");
+    b.line("b 1 Nightly");
     b.line("c 1 Stabile");
     assert_eq!(b.token().as_deref(), Some("b"));
     b.line("progress 3 4");
