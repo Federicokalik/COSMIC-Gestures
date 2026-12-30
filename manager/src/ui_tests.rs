@@ -20,10 +20,11 @@ fn settings_render_and_cancel_without_a_display() {
         system: System {
             title: "cosmic-comp 1:1.12.0-1.9".into(),
             detail: "Puoi salvare le preferenze ora. Per attivarle, installa la versione 0.9 e accedi di nuovo a COSMIC.".into(),
-            install: true, restore: false,
+            install: true, restore: true,
         },
         writable: true, notice: String::new(), confirm: None, browser:Default::default(),
     };
+    app.browser.gate = Gate::Ready;
     let mut renderer = block_on(<cosmic::Renderer as Headless>::new(
         cosmic::font::default(),
         Pixels(14.),
@@ -75,9 +76,27 @@ fn settings_render_and_cancel_without_a_display() {
     ));
     drop(ui);
     for action in [Operation::Install, Operation::Restore, Operation::Defaults] {
+        if matches!(action, Operation::Install) {
+            app.browser.gate = Gate::Install;
+        } else {
+            app.browser.gate = Gate::Ready;
+        }
         let _ = app.update(Message::Ask(action));
         assert!(app.dialog().is_some());
         let _ = app.update(Message::Cancel);
         assert!(app.dialog().is_none());
+    }
+    for gate in [
+        Gate::Locked,
+        Gate::Install,
+        Gate::Update(0),
+        Gate::Update(3),
+        Gate::Relogin,
+    ] {
+        app.browser.gate = gate;
+        assert!(!app.unlocked());
+        let _ = app.update(Message::Ask(Operation::Defaults));
+        assert!(app.dialog().is_none());
+        let _ = app.view();
     }
 }

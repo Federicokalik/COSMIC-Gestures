@@ -7,11 +7,26 @@ use std::{
     thread,
 };
 
+#[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Gate {
+    #[default]
+    Locked,
+    Terminal,
+    Install,
+    Update(u8),
+    Launcher(u8),
+    LauncherDeferred,
+    Restart,
+    Relogin,
+    Ready,
+    Deferred,
+}
+
 #[derive(Default)]
 pub struct Browser {
-    pub labels: Vec<String>,
-    pub choices: Vec<Option<String>>,
-    pub selected: Option<usize>,
+    pub gate: Gate,
+    pub label: String,
+    token: Option<String>,
     pub worker: Option<Worker>,
     pub progress: Option<f32>,
 }
@@ -25,10 +40,10 @@ pub struct Worker {
 
 impl Browser {
     pub fn token(&self) -> Option<String> {
-        self.choices.get(self.selected?).cloned().flatten()
+        self.token.clone()
     }
 
-    pub fn start(&mut self, token: Option<String>) -> Result<(), String> {
+    pub fn start(&mut self, token: Option<String>, defer: bool) -> Result<(), String> {
         if self.worker.is_some() {
             return Err("Operazione già in corso".into());
         }
@@ -37,10 +52,13 @@ impl Browser {
         if let Some(t) = &token {
             cmd.args(["download", t]);
         } else {
-            cmd.arg("list");
-            self.labels.clear();
-            self.choices.clear();
-            self.selected = None;
+            cmd.arg("check");
+            if defer {
+                cmd.arg(self.token().ok_or("Versione mancante")?);
+            }
+            self.gate = Gate::Locked;
+            self.token = None;
+            self.label.clear();
         }
         let mut child = cmd
             .stdout(Stdio::piped())
@@ -85,19 +103,33 @@ impl Browser {
                     self.progress = (total > 0.).then(|| (done / total).clamp(0., 1.));
                 }
             } else {
-                if flag == "1" && self.selected.is_none() {
-                    self.selected = Some(self.labels.len());
-                }
-                self.labels.push(label.into());
-                self.choices.push((flag == "1").then(|| key.into()));
+                self.gate = match flag {
+                    "launcher-deferred" => Gate::LauncherDeferred,
+                    n if n.starts_with("manager:") => match n[8..].parse() {
+                        Ok(n) => Gate::Launcher(n),
+                        Err(_) => return,
+                    },
+                    "install" => Gate::Install,
+                    "ready" => Gate::Ready,
+                    "deferred" => Gate::Deferred,
+                    "relogin" => Gate::Relogin,
+                    _ => match flag.strip_prefix("update:").and_then(|n| n.parse().ok()) {
+                        Some(n) => Gate::Update(n),
+                        None => return,
+                    },
+                };
+                self.label = label.into();
+                self.token = Some(key.into());
             }
         }
     }
 
     pub fn tick(&mut self) -> Option<Result<Option<String>, String>> {
         let mut w = self.worker.take()?;
-        for line in w.lines.try_iter() {
-            self.line(&line);
+        if w.token.is_some() {
+            for line in w.lines.try_iter() {
+                self.line(&line);
+            }
         }
         match w.child.try_wait() {
             Ok(None) => {
@@ -107,10 +139,10 @@ impl Browser {
             Err(e) => Some(Err(e.to_string())),
             Ok(Some(status)) => {
                 let err = w.output.join().unwrap_or_default();
-                for line in w.lines.try_iter() {
-                    self.line(&line);
-                }
                 if status.success() {
+                    for line in w.lines.try_iter() {
+                        self.line(&line);
+                    }
                     Some(Ok(w.token))
                 } else {
                     Some(Err(err.trim().to_owned()))
@@ -127,14 +159,13 @@ impl Drop for Browser {
 }
 
 #[test]
-fn newest_compatible_including_preview() {
+fn activation_messages() {
     let mut b = Browser::default();
-    b.line("a 0 Incompatibile");
-    b.line("b 1 Nightly");
-    b.line("c 1 Stabile");
-    assert_eq!(b.token().as_deref(), Some("b"));
+    assert_eq!(b.gate, Gate::Locked);
+    b.line("a update:0 Nightly");
+    assert_eq!(b.gate, Gate::Update(0));
     b.line("progress 3 4");
     assert_eq!(b.progress, Some(0.75));
-    b.selected = Some(0);
-    assert!(b.token().is_none());
+    b.line("a deferred Nightly");
+    assert_eq!(b.gate, Gate::Deferred);
 }

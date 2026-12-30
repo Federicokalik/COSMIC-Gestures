@@ -104,8 +104,12 @@ def build(state, src, output, sha, number):
             state["manager" if manager else "compositor"] = package(
                 profile, name, release if manager else target, payload, dest
             )
+            if manager:
+                state["manager"]["version"] = release
             if not manager and binary_hash(dest) != digest(prefix / "bin/cosmic-comp"):
                 raise ValueError("Native archive changed the compositor binary")
+            if not manager:
+                state["binary_sha256"] = digest(prefix / "bin/cosmic-comp")
     (output / "build.json").write_text(json.dumps(state, sort_keys=True))
 
 

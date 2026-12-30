@@ -10,14 +10,20 @@ Da una sessione COSMIC, esegui il comando senza sudo.
 curl -fsSL https://raw.githubusercontent.com/Federicokalik/COSMIC-Gestures/main/install.sh | bash
 ```
 
+Per aggiornare il launcher, ripeti lo stesso comando oppure scegli **Gestione → Aggiorna gestore**. Se il pulsante manca, usa il comando per il primo aggiornamento. Conferma nel terminale e riapri l’app. Per il solo gestore non serve uscire dalla sessione. Se una build aggiorna entrambi i componenti, i tre rinvii sono condivisi.
+
 Conferma l’installazione del gestore, poi apri **COSMIC Gestures** dal menu delle applicazioni. Il compositor rimane invariato finché non confermi la sostituzione nel terminale.
 
 ## Prima attivazione
 
-1. Apri **Gestione → Cerca su GitHub**. Il gestore seleziona la build compatibile più recente. Una Nightly può precedere una stabile nella lista.
+1. All’avvio il gestore verifica automaticamente la versione compatibile più recente, incluse le Nightly. La prima installazione è obbligatoria per accedere alle preferenze.
 2. Controlla la distribuzione e la versione, quindi scegli **Scarica e installa**. Puoi annullare il download.
 3. Leggi il riepilogo in COSMIC Terminal. Il gestore blocca l’installazione se manca il pacchetto precedente esatto o se le verifiche falliscono.
 4. Dopo la conferma salva il lavoro, esci dalla sessione e accedi di nuovo. Per le successive modifiche alle preferenze basta iniziare un nuovo gesto.
+
+## Aggiornamenti
+
+Se è già attiva una versione precedente verificata, scegli **Aggiorna ora** oppure **Rimanda**. Hai tre rinvii per utente e per build. Ogni rinvio vale fino alla riapertura del gestore o alla prossima verifica manuale. Esauriti i rinvii, aggiorna e accedi nuovamente a COSMIC per modificare le preferenze. Se la verifica online fallisce, le preferenze restano bloccate. Il ripristino offline resta disponibile.
 
 Il catalogo è firmato. Una Nightly supera i controlli automatici ma può ancora presentare problemi grafici. La promozione a stabile richiede l’approvazione del manutentore.
 

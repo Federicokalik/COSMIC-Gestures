@@ -6,9 +6,11 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 data=${XDG_DATA_HOME:-"$HOME/.local/share"}/cosmic-gestures/manager
 installer=$root/cosmic-gestures.sh
 command=${1:?status, install or restore}
-if [[ $command == apply || $command == recover ]]; then
+if [[ $command == apply || $command == recover || $command == manager ]]; then
     trap 'if [[ -t 0 ]]; then read -r -p "Premi Invio per chiudere." || true; fi' EXIT
-    if [[ $command == apply ]]; then
+    if [[ $command == manager ]]; then
+        python3 "$root/installer/cli.py" manager
+    elif [[ $command == apply ]]; then
         python3 "$root/installer/cli.py" apply "${2:?release}"
     else
         python3 "$root/installer/cli.py" restore

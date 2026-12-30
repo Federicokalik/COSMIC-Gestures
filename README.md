@@ -33,12 +33,16 @@ Open a terminal in your COSMIC session and run this command as your regular user
 curl -fsSL https://raw.githubusercontent.com/Federicokalik/COSMIC-Gestures/main/install.sh | bash
 ```
 
+To update the launcher, run the same command again or choose **Gestione → Aggiorna gestore**. Confirm in the terminal and reopen the app. Updating only the launcher leaves the compositor unchanged and requires no sign-out. Older launchers without this button need the command once.
+
 The [installer](install.sh) downloads the signed release catalog and checks the source archive before starting the manager installer. It requires Bash, curl, OpenSSL, Python 3.10+, tar and sha256sum. You can also inspect the script on GitHub before running it.
 
 1. Confirm installation of **COSMIC Gestures**. At this point the compositor remains unchanged.
-2. Open the app and choose **Gestione → Cerca su GitHub**. The newest compatible build is selected, including Nightly builds.
+2. Open the app. It automatically checks for the newest compatible compositor, including Nightly builds.
 3. Choose **Scarica e installa**. The download can be cancelled. Review the backup and package details in COSMIC Terminal before confirming the system change.
 4. Save your work, sign out and sign back in to activate the gestures. Later preference changes apply at the next gesture.
+
+Preferences unlock when the verified compositor is running. You can postpone an update with **Rimanda** up to three times per build and user. Each deferral lasts until you reopen the app or check again. First installation cannot be postponed. If the online check fails, preferences remain locked and offline recovery stays available.
 
 **This replaces the system compositor for all users.** The app stores preferences per user. Keep the manager and its backup until you have tested the new session. Installing the raw compositor package directly skips the manager’s backup checks.
 
@@ -50,7 +54,7 @@ The [installer](install.sh) downloads the signed release catalog and checks the 
 | Pop!_OS 24.04 | `.deb` | Noble with System76 packages |
 | Fedora 44 and 45 | `.rpm` | Mutable installations |
 
-The manager compares the signed profile with your installed compositor, workspaces and app library. A matching desktop version alone is insufficient. Unsupported revisions stay visible but disabled. The Arch 1.12.0 profile also recognizes CachyOS rebuilds `1:1.12.0-2.1`, `2:1.12.0-1.1` and `1:1.12.0-1.1` respectively.
+The manager compares the signed profile with your installed compositor, workspaces and app library. A matching desktop version alone is insufficient. The app only offers the newest compatible build. The Arch 1.12.0 profile also recognizes CachyOS rebuilds `1:1.12.0-2.1`, `2:1.12.0-1.1` and `1:1.12.0-1.1` respectively.
 
 **Debian, Ubuntu and related distributions** have theoretical compatibility only. They are untested. Please [report issues](https://github.com/Federicokalik/COSMIC-Gestures/issues) with your distribution, package versions, build tag and steps to reproduce. Keep backups private.
 

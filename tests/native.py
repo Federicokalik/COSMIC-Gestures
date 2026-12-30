@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "installer"))
-from common import catalog, platforms, transaction
+from common import activation, catalog, launcher, platforms, transaction
 
 VERSION = "1.12.0-2"
 TARGET = "1.12.0-2.100"
@@ -189,6 +189,88 @@ class Recovery(unittest.TestCase):
             transaction.transact()
         self.binary.write_text("1.13.0-1")
         self.assertIsNone(transaction.recovery())
+
+
+class Launcher(unittest.TestCase):
+    def test_numeric_version_order(self):
+        self.assertTrue(launcher.needs_update(None, "0.9.0-2"))
+        self.assertTrue(launcher.needs_update("0:0.9.0-2", "0:0.9.0-10"))
+        self.assertFalse(launcher.needs_update("0.9.0-10", "0.9.0-2"))
+
+    def test_install_launcher_only(self):
+        for profile, command in [
+            ("arch", "pacman"),
+            ("fedora", "dnf"),
+            ("popos", "apt-get"),
+        ]:
+            native = Mock()
+            native.command.return_value = ["pacman", "-U", "package"]
+            native.metadata.return_value = [launcher.NAME, "0.9.0-3"]
+            native.version.side_effect = ["0.9.0-2", "0.9.0-2", "0.9.0-3", "0.9.0-3"]
+            item = dict(
+                BUILD,
+                profile=profile,
+                manager={"version": "0.9.0-3", "sha256": "verified"},
+            )
+            with (
+                patch.object(launcher, "detect", return_value=(profile, "rolling")),
+                patch.object(launcher, "adapter", return_value=native),
+                patch.object(
+                    catalog,
+                    "releases",
+                    return_value=[({"tag": "cg-3-1", "builds": [item]}, True)],
+                ),
+                patch.object(catalog, "download", return_value="package") as download,
+                patch.object(launcher, "digest", return_value="verified"),
+                patch("builtins.input", return_value="s"),
+                patch.object(sp, "run") as run,
+            ):
+                launcher.install()
+                launcher.install()
+                download.assert_called_once()
+                self.assertTrue(download.call_args.args[2])
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0][:2], ["sudo", command])
+                self.assertTrue(
+                    all(
+                        call.args == (launcher.NAME,)
+                        for call in native.version.call_args_list
+                    )
+                )
+
+
+class Activation(unittest.TestCase):
+    def test_gate_and_persistent_limit(self):
+        state = copy.deepcopy(STATE)
+        token = "cg-12-2/0"
+        builds = [
+            (token, dict(BUILD, binary_sha256="new"), True),
+            ("cg-12-1/0", dict(BUILD, binary_sha256="old"), False),
+        ]
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(activation, "DATA", Path(temp)),
+            patch.object(activation, "digest", return_value="old") as digest,
+            patch.object(activation, "running", return_value=True) as running,
+        ):
+            self.assertEqual(activation.resolve(state, builds), "install")
+            state["versions"]["cosmic-comp"] = TARGET
+            for n in range(activation.MAX_SNOOZES, 0, -1):
+                self.assertEqual(activation.resolve(state, builds), f"update:{n}")
+                activation.remaining(token, True)
+            self.assertEqual(activation.resolve(state, builds), "update:0")
+            with self.assertRaises(ValueError):
+                activation.remaining(token, True)
+            self.assertEqual(activation.remaining("cg-13-1/0"), activation.MAX_SNOOZES)
+            digest.return_value = "new"
+            running.return_value = False
+            self.assertEqual(activation.resolve(state, builds), "relogin")
+            running.return_value = True
+            self.assertEqual(activation.resolve(state, builds), "ready")
+
+    def test_newest_attempt_first(self):
+        records = [({"tag": f"cg-12-{n}", "builds": [BUILD]}, True) for n in (2, 10)]
+        self.assertEqual(next(catalog.choices(records, STATE))[0], "cg-12-10/0")
 
 
 if __name__ == "__main__":

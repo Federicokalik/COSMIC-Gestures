@@ -67,6 +67,7 @@ pub fn save(cfg: &Config, change: Option<(Feature, bool)>) -> Result<Preferences
 #[derive(Clone, Copy, Debug)]
 pub enum Operation {
     Install,
+    Launcher,
     Restore,
     Defaults,
 }
@@ -126,7 +127,7 @@ impl System {
                 "Supporto installato. Dopo il primo accesso con la nuova versione, le modifiche valgono dal gesto successivo.{suffix}"
             )
         } else if install {
-            "Puoi salvare le preferenze ora. Cerca una release compatibile in Gestione. Dopo l’installazione accedi di nuovo a COSMIC.".into()
+            "Per attivare le gesture installa il compositor modificato, poi esci dalla sessione e accedi di nuovo.".into()
         } else {
             format!("Preferenze inattive. Installazione non disponibile. {status}")
         };
@@ -143,6 +144,9 @@ impl System {
         cmd.args(["--", "bash"])
             .arg(root().join("manager/transaction.sh"));
         match action {
+            Operation::Launcher => {
+                cmd.arg("manager");
+            }
             Operation::Install if self.install => {
                 cmd.arg("apply").arg(token.ok_or("Release mancante")?);
             }

@@ -5,7 +5,7 @@ import subprocess as sp
 import sys
 
 from common import catalog
-from common.platforms import adapter, detect, snapshot
+from common.platforms import snapshot
 from common.transaction import recovery, transact
 
 
@@ -15,22 +15,13 @@ def main(args):
         raise ValueError("Avvia come utente normale")
     action = args[0]
     if action == "manager":
-        profile, system = detect()
-        state = {"profile": profile, "system": system, "arch": "x86_64"}
-        for token, item, pre, ok in catalog.choices(catalog.releases(), state, True):
-            if ok:
-                path = catalog.download(token, state, True)
-                native = adapter(profile)
-                if native.metadata(path)[0] != "cosmic-gestures":
-                    raise ValueError("Pacchetto inatteso")
-                if input(f"Installare il gestore {token}? [s/N] ").lower() == "s":
-                    command = {
-                        "fedora": ["dnf", "install", path],
-                        "popos": ["apt-get", "install", path],
-                    }.get(profile, native.command(path))
-                    sp.run(["sudo", *command], check=True)
-                return
-        raise ValueError("Nessuna build disponibile")
+        from common.launcher import install
+
+        return install()
+    if action == "check":
+        from common.activation import check
+
+        return check(snapshot(), args[1] if len(args) > 1 else None)
     if action == "list":
         try:
             state = snapshot()

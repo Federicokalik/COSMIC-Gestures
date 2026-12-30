@@ -126,7 +126,7 @@ def matches(item, state, manager=False):
 
 def choices(records, state, manager=False):
     for obj, pre in sorted(
-        records, key=lambda x: int(x[0]["tag"].split("-")[1]), reverse=True
+        records, key=lambda x: tuple(map(int, x[0]["tag"].split("-")[1:])), reverse=True
     ):
         for i, item in enumerate(obj["builds"]):
             yield obj["tag"] + "/" + str(i), item, pre, matches(item, state, manager)

@@ -14,6 +14,7 @@ use cosmic::widget::{
 };
 use cosmic::{Core, app, executor};
 use preferences::Preferences;
+use releases::Gate;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("--status") {
@@ -29,8 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 enum Message {
     Toggle(Feature, bool),
     Reload,
-    Browse,
-    Select(usize),
+    Defer,
     Tick,
     Abort,
     Ask(Operation),
@@ -49,6 +49,19 @@ struct Manager {
 }
 
 impl Manager {
+    fn check(&mut self, defer: bool) {
+        self.writable = false;
+        self.confirm = None;
+        self.notice = self.browser.start(None, defer).err().unwrap_or_default();
+    }
+
+    fn unlocked(&self) -> bool {
+        matches!(
+            self.browser.gate,
+            Gate::Ready | Gate::Deferred | Gate::LauncherDeferred
+        ) && self.browser.worker.is_none()
+    }
+
     fn load(&mut self) {
         match backend::config().and_then(|cfg| backend::read(&cfg)) {
             Ok(prefs) => {
@@ -101,7 +114,7 @@ impl cosmic::Application for Manager {
             confirm: None,
             browser: Default::default(),
         };
-        this.load();
+        this.check(false);
         this.set_header_title("COSMIC Gestures".into());
         let task = if let Some(id) = this.core.main_window_id() {
             this.set_window_title("COSMIC Gestures".into(), id)
@@ -121,8 +134,12 @@ impl cosmic::Application for Manager {
 
     fn update(&mut self, message: Message) -> app::Task<Message> {
         match message {
-            Message::Browse => self.notice = self.browser.start(None).err().unwrap_or_default(),
-            Message::Select(index) => self.browser.selected = Some(index),
+            Message::Defer
+                if matches!(self.browser.gate, Gate::Update(1..) | Gate::Launcher(1..)) =>
+            {
+                self.check(true)
+            }
+            Message::Defer => (),
             Message::Abort => {
                 self.browser.cancel();
                 self.notice = "Operazione annullata".into();
@@ -135,38 +152,77 @@ impl cosmic::Application for Manager {
                             .launch(Operation::Install, Some(&token))
                             .err()
                             .unwrap_or_else(|| {
-                                "Download verificato. Conferma nel terminale, poi premi Aggiorna."
+                                self.browser.gate = Gate::Terminal;
+                                self.writable = false;
+                                "Download verificato. Conferma nel terminale, poi premi Verifica."
                                     .into()
                             }),
                         Ok(None) if self.browser.token().is_none() => {
                             "Nessuna build compatibile. Le preferenze restano salvate.".into()
                         }
-                        Ok(None) => String::new(),
-                        Err(e) => e,
+                        Ok(None) => {
+                            if self.unlocked() {
+                                self.load();
+                            }
+                            std::mem::take(&mut self.notice)
+                        }
+                        Err(e) => format!("Operazione non riuscita. {e}"),
                     };
                 }
             }
-            Message::Toggle(field, value) if self.writable => self.save(Some((field, value))),
+            Message::Toggle(field, value) if self.writable && self.unlocked() => {
+                self.save(Some((field, value)))
+            }
             Message::Toggle(..) => (),
             Message::Reload => {
                 self.system = System::inspect();
-                self.load();
+                self.check(false);
             }
-            Message::Ask(action) => self.confirm = Some(action),
+            Message::Ask(action) => {
+                if self.browser.worker.is_none()
+                    && match action {
+                        Operation::Defaults => self.unlocked() && self.writable,
+                        Operation::Install => matches!(
+                            self.browser.gate,
+                            Gate::Install | Gate::Update(_) | Gate::Deferred
+                        ),
+                        Operation::Launcher => true,
+                        Operation::Restore => self.system.restore,
+                    }
+                {
+                    self.confirm = Some(action);
+                }
+            }
             Message::Cancel => self.confirm = None,
             Message::Confirm => match self.confirm.take() {
-                Some(Operation::Defaults) if self.writable => self.save(None),
+                Some(Operation::Defaults) if self.writable && self.unlocked() => self.save(None),
                 Some(Operation::Install) => {
                     if let Some(token) = self.browser.token() {
-                        self.notice = self.browser.start(Some(token)).err().unwrap_or_default();
+                        self.notice = self
+                            .browser
+                            .start(Some(token), false)
+                            .err()
+                            .unwrap_or_default();
                     }
                 }
+                Some(Operation::Defaults) => (),
+                Some(Operation::Launcher) => {
+                    self.browser.gate = Gate::Restart;
+                    self.writable = false;
+                    self.notice = self
+                        .system
+                        .launch(Operation::Launcher, None)
+                        .err()
+                        .unwrap_or_default();
+                }
                 Some(action) => {
+                    self.browser.gate = Gate::Terminal;
+                    self.writable = false;
                     self.notice = match self.system.launch(action, None) {
                         Ok(()) => {
-                            "Segui le istruzioni nel terminale. Al termine premi Aggiorna.".into()
+                            "Segui le istruzioni nel terminale. Al termine premi Verifica.".into()
                         }
-                        Err(e) => e,
+                        Err(e) => format!("Operazione non riuscita. {e}"),
                     }
                 }
                 None => (),
@@ -176,6 +232,9 @@ impl cosmic::Application for Manager {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        if !self.unlocked() {
+            return self.activation();
+        }
         let p = self.prefs;
         let switch = |field: Feature, title: &'static str, desc: &'static str, checked: bool| {
             let active = self.writable && field.available(p);
@@ -187,7 +246,7 @@ impl cosmic::Application for Manager {
         let status = section().add(
             builder(self.system.title.clone())
                 .description(self.system.detail.clone())
-                .control(button::standard("Aggiorna").on_press(Message::Reload)),
+                .control(button::standard("Verifica").on_press(Message::Reload)),
         );
         let general = section()
             .title("Touchpad")
@@ -259,13 +318,14 @@ impl cosmic::Application for Manager {
                 button::suggested("Reimposta"),
             ),
             Operation::Install => (
-                self.browser
-                    .selected
-                    .and_then(|i| self.browser.labels.get(i))
-                    .map(String::as_str)
-                    .unwrap_or("Installare COSMIC Gestures?"),
+                self.browser.label.as_str(),
                 "Il gestore scaricherà e verificherà il pacchetto. Dopo il backup, conferma la sostituzione nel terminale. Salva il lavoro e accedi di nuovo dopo l’installazione.",
                 button::suggested("Scarica"),
+            ),
+            Operation::Launcher => (
+                "Aggiornare il gestore?",
+                "COSMIC Terminal verificherà la versione più recente e chiederà conferma prima di installarla. Poi chiudi e riapri COSMIC Gestures. Il compositor resterà invariato.",
+                button::suggested("Apri terminale"),
             ),
             Operation::Restore => (
                 "Ripristinare il compositor precedente?",
