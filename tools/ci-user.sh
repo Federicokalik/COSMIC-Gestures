@@ -5,6 +5,9 @@ if [[ $1 == popos ]]; then
     curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
     source "$HOME/.cargo/env"
 fi
+# Bound memory and disk use on hosted runners, as in the Arch recipe.
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS=3
 mkdir output
 export PYTHONPATH=$PWD/installer
 python3 - "$1" "$2" <<'PY'
