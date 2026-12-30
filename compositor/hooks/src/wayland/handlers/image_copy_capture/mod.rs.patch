@@ -1,0 +1,23 @@
+diff --git a/src/wayland/handlers/image_copy_capture/mod.rs b/src/wayland/handlers/image_copy_capture/mod.rs
+index 57ef950..c0b0c89 100644
+--- a/src/wayland/handlers/image_copy_capture/mod.rs
++++ b/src/wayland/handlers/image_copy_capture/mod.rs
+@@ -307,6 +307,18 @@ impl ImageCopyCaptureHandler for State {
+                     return;
+                 };
+ 
++                // Keep only backing identifiers, never pixels or live buffers.
++                let capture_overview = {
++                    let shell = self.common.shell.read();
++                    shell.session_lock.is_none()
++                        && (shell.workspace_overview_progress.is_some()
++                            || shell
++                                .outputs()
++                                .any(crate::utils::quirks::workspace_overview_is_open))
++                };
++                if capture_overview {
++                    crate::backend::render::overview::note_capture(&toplevel, &frame.buffer());
++                }
+                 render_window_to_buffer(self, session, frame, &toplevel)
+             }
+             ImageCaptureSourceKind::Destroyed => {

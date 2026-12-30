@@ -38,7 +38,7 @@ case ${0##*/} in
   makepkg)
     case $1 in
       --printsrcinfo) grep '^epoch=1$' PKGBUILD ;;
-      -s) printf '1:1.12.0-1.9\npatched\n' > "$PWD/test.pkg.tar.zst" ;;
+      -s) printf '1:1.12.0-1.10\npatched\n' > "$PWD/test.pkg.tar.zst" ;;
       --packagelist) echo "$PWD/test.pkg.tar.zst" ;;
       *) exit 85 ;;
     esac ;;
@@ -85,3 +85,25 @@ run --rollback "$t/build dir" > "$t/result"
 cmp "$backup" "$t/installed"
 [[ $(wc -l < "$t/history") == 2 ]]
 echo 'Mock installation, tampering checks and rollback passed'
+
+# Exercise the GUI's terminal driver with the same isolated Pacman and sudo mocks.
+export XDG_DATA_HOME="$t/manager data"
+mkdir -p "$t/app/manager" "$t/app/build/rollback"
+cp "$t/fixture.sh" "$t/app/cosmic-gestures.sh"
+cp manager/transaction.sh "$t/app/manager/"
+manage() { bash "$t/app/manager/transaction.sh" "$@" </dev/null; }
+previous="$t/app/build/rollback/cosmic-comp-1:1.12.0-1.9-x86_64.pkg.tar.zst"
+printf '1:1.12.0-1.9\nv8\n' > "$previous"
+cp "$previous" "$t/installed"
+[[ $(manage status) == install ]]
+if manage restore > "$t/error" 2>&1; then exit 1; fi
+manage install > "$t/result"
+grep -q patched "$t/installed"
+[[ $(manage status) == restore ]]
+if manage install > "$t/error" 2>&1; then exit 1; fi
+state="$XDG_DATA_HOME/cosmic-gestures/manager"
+cmp "$previous" "$state/current/rollback/original.pkg.tar"
+manage restore > "$t/result"
+cmp "$previous" "$t/installed"
+[[ $(manage status) == install && $(wc -l < "$t/history") == 4 ]]
+echo 'Manager v8 upgrade and restore passed with simulated packages'

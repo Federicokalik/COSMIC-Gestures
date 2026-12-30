@@ -1,0 +1,127 @@
+diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
+index b8a7935..0234ffe 100644
+--- a/src/backend/render/wayland/blur_effect.rs
++++ b/src/backend/render/wayland/blur_effect.rs
+@@ -146,6 +146,7 @@ impl Default for BlurState {
+ }
+ 
+ pub struct BlurElement {
++    preview_motion: bool,
+     id: Id,
+     commit: CommitCounter,
+     src: Size<f64, Buffer>,
+@@ -160,6 +161,97 @@ pub struct BlurElement {
+ }
+ 
+ impl BlurElement {
++    /// Reuse the client's one framebuffer pass. Replacing only the window
++    /// rectangles keeps the strip's native blur and avoids one FBO per window.
++    pub(crate) fn track_previews(
++        &mut self,
++        scale: f64,
++        shift: Point<i32, Physical>,
++        slots: &[(Rectangle<i32, Physical>, Rectangle<i32, Physical>)],
++        radius: i32,
++        moving: bool,
++    ) {
++        use crate::input::gestures::overview_motion::rounded_bands;
++        if slots.is_empty() || self.region.is_empty() {
++            return;
++        }
++        let anchor = self.geometry.loc;
++        let local = |r: Rectangle<i32, Physical>| {
++            let mut r = r.to_f64().to_logical(scale);
++            r.loc -= anchor;
++            r.to_i32_round::<i32>()
++        };
++        let mut trims = Vec::new();
++        let mut glass = Vec::new();
++        for &(slot, target) in slots {
++            let r = local(slot);
++            let center = r.loc + Point::new(r.size.w / 2, r.size.h / 2);
++            if !self.region.iter().any(|area| area.contains(center)) {
++                continue;
++            }
++            let mut trim = r;
++            trim.loc -= Point::new(2, 2);
++            trim.size += Size::new(4, 4);
++            trims.push(trim);
++            let r = local(target);
++            rounded_bands(r.size.w, r.size.h, radius, |[x, y, w, h]| {
++                glass.push(Rectangle::new(r.loc + Point::new(x, y), Size::new(w, h)));
++            });
++        }
++        let mut other =
++            Rectangle::subtract_rects_many_in_place(std::mem::take(&mut self.region), trims);
++        let offset = shift.to_f64().to_logical(scale).to_i32_round::<i32>();
++        for r in &mut other {
++            r.loc += offset;
++        }
++        other.extend(glass);
++        self.region = other;
++        self.preview_motion = moving;
++    }
++
++    pub(crate) fn slide_previews(
++        &mut self,
++        scale: f64,
++        strip: Rectangle<i32, Physical>,
++        slots: &[Rectangle<i32, Physical>],
++        radius: i32,
++        page_x: i32,
++    ) {
++        use crate::input::gestures::overview_motion::rounded_bands;
++        let anchor = self.geometry.loc;
++        let local = |r: Rectangle<i32, Physical>| {
++            let mut r = r.to_f64().to_logical(scale);
++            r.loc -= anchor;
++            r.to_i32_round::<i32>()
++        };
++        let strip = local(strip);
++        self.region = self
++            .region
++            .iter()
++            .filter_map(|r| r.intersection(strip))
++            .collect();
++        let bounds = Rectangle::from_size(self.geometry.size.to_i32_round());
++        if page_x != 0 {
++            self.region = self
++                .region
++                .iter()
++                .filter_map(|r| {
++                    let mut area = *r;
++                    area.loc.x += (page_x as f64 / scale).round() as i32;
++                    area.intersection(bounds)
++                })
++                .collect();
++        }
++        for slot in slots {
++            let r = local(*slot);
++            rounded_bands(r.size.w, r.size.h, radius, |[x, y, w, h]| {
++                let band = Rectangle::new(r.loc + Point::new(x, y), Size::new(w, h));
++                self.region.extend(band.intersection(bounds));
++            });
++        }
++        self.preview_motion = true;
++    }
++
+     pub fn from_state<R: ImportAll + AsGlowRenderer>(
+         renderer: &mut R,
+         state: &mut BlurState,
+@@ -289,6 +381,7 @@ impl BlurElement {
+         }
+ 
+         Ok(Some(BlurElement {
++            preview_motion: false,
+             id: state.id.clone(),
+             commit: state.commit,
+             src,
+@@ -337,7 +430,7 @@ impl Element for BlurElement {
+         scale: Scale<f64>,
+         commit: Option<CommitCounter>,
+     ) -> DamageSet<i32, Physical> {
+-        if self.commit.distance(commit).is_none_or(|d| d > 0) {
++        if self.preview_motion || self.commit.distance(commit).is_none_or(|d| d > 0) {
+             DamageSet::from_slice(&[Rectangle::new(
+                 self.extended_offset.to_physical_precise_round(scale),
+                 self.geometry.size.to_physical_precise_round(scale)

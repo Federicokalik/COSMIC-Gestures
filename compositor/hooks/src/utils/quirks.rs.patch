@@ -1,0 +1,80 @@
+diff --git a/src/utils/quirks.rs b/src/utils/quirks.rs
+index e0954fd..f9e464c 100644
+--- a/src/utils/quirks.rs
++++ b/src/utils/quirks.rs
+@@ -11,9 +11,31 @@ pub const WORKSPACE_OVERVIEW_NAMESPACE: &str = "cosmic-workspace-overview";
+ 
+ /// Check if a workspace overview shell surface is open on the output
+ pub fn workspace_overview_is_open(output: &Output) -> bool {
++    namespace_ready(output, WORKSPACE_OVERVIEW_NAMESPACE)
++}
++
++pub const GRID_NAMESPACE: &str = "app-library";
++
++pub fn app_grid_is_open(output: &Output) -> bool {
++    namespace_ready(output, GRID_NAMESPACE)
++}
++
++fn namespace_ready(output: &Output, namespace: &str) -> bool {
++    scene_ready(output, |name| name == namespace)
++}
++
++/// Both native pages replace the desktop, even after the swipe settles.
++/// Only use committed surfaces on this particular output.
++pub fn overview_scene_is_open(output: &Output) -> bool {
++    scene_ready(output, |name| {
++        matches!(name, WORKSPACE_OVERVIEW_NAMESPACE | GRID_NAMESPACE)
++    })
++}
++
++fn scene_ready(output: &Output, matches_name: impl Fn(&str) -> bool) -> bool {
+     layer_map_for_output(output)
+         .layers()
+-        .filter(|s| s.namespace() == WORKSPACE_OVERVIEW_NAMESPACE)
++        .filter(|s| matches_name(s.namespace()))
+         // Only consider the overview open once it has committed a buffer. The
+         // surface is inserted into the layer map on its initial (bufferless)
+         // commit, so checking for the namespace alone hides all toplevels for a
+@@ -24,3 +46,42 @@ pub fn workspace_overview_is_open(output: &Output) -> bool {
+                 .unwrap_or(false)
+         })
+ }
++
++/// COSMIC Panel keeps the layer anchored and moves its input strip when
++/// autohidden. Read that displacement before Show promotes it to Overlay.
++pub(crate) fn dock_hidden_distance(output: &Output) -> i32 {
++    use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes, with_states};
++    let map = layer_map_for_output(output);
++    let Some(layer) = map.layers().find(|l| l.namespace() == "Dock") else {
++        return 0;
++    };
++    let Some(geo) = map.layer_geometry(layer) else {
++        return 0;
++    };
++    if geo.size.w <= geo.size.h || geo.loc.y <= 0 {
++        return 0;
++    }
++    with_states(layer.wl_surface(), |states| {
++        let mut attrs = states.cached_state.get::<SurfaceAttributes>();
++        attrs
++            .current()
++            .input_region
++            .as_ref()
++            .map(|region| {
++                crate::input::gestures::overview_motion::dock_band(
++                    geo.size.h,
++                    region
++                        .rects
++                        .iter()
++                        .rev()
++                        .filter(|(_, r)| {
++                            !r.is_empty()
++                                && r.loc.x < geo.size.w
++                                && r.loc.x.saturating_add(r.size.w) > 0
++                        })
++                        .map(|(kind, r)| (matches!(kind, RectangleKind::Add), r.loc.y, r.size.h)),
++                )
++            })
++            .unwrap_or(0)
++    })
++}

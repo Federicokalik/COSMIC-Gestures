@@ -1,0 +1,66 @@
+diff --git a/src/dbus/mod.rs b/src/dbus/mod.rs
+index 89204d0..5ecb445 100644
+--- a/src/dbus/mod.rs
++++ b/src/dbus/mod.rs
+@@ -88,6 +88,61 @@ impl DBusState {
+         self.0.system_conn.as_ref().map_err(|err| err.clone())
+     }
+ 
++    /// Reuse the compositor's connection to the two resident COSMIC clients.
++    /// No synchronous roundtrip or process launch on the normal input path.
++    pub(crate) fn overview_request(&self, grid: bool, show: bool, id: std::time::Instant) {
++        let bus = self.clone();
++        self.spawn(async move {
++            let result = async {
++                let conn = bus.session_conn().await?;
++                if grid {
++                    // Same JSON command and (s, as, a{sv}) signature as
++                    // cosmic-app-library input / close. Activate would toggle.
++                    let action = if show {
++                        r#"{"Input":{"input":null}}"#
++                    } else {
++                        r#""Close""#
++                    };
++                    conn.call_method(
++                        Some("com.system76.CosmicAppLibrary"),
++                        "/com/system76/CosmicAppLibrary",
++                        Some("org.freedesktop.DbusActivation"),
++                        "ActivateAction",
++                        &(
++                            action,
++                            Vec::<&str>::new(),
++                            HashMap::<&str, zbus::Variant<'_>>::new(),
++                        ),
++                    )
++                    .await
++                } else {
++                    conn.call_method(
++                        Some("com.system76.CosmicWorkspaces"),
++                        "/com/system76/CosmicWorkspaces",
++                        Some("com.system76.CosmicWorkspaces"),
++                        if show { "Show" } else { "Hide" },
++                        &(),
++                    )
++                    .await
++                }
++            }
++            .await;
++            if let Err(err) = result {
++                tracing::debug!(?err, "Using fallback for COSMIC overview request");
++                bus.0.evlh.insert_idle(move |state| {
++                    let shell = state.common.shell.read();
++                    if shell.session_lock.is_some()
++                        || shell.workspace_overview_progress.is_none_or(|s| s.id != id)
++                    {
++                        return;
++                    }
++                    drop(shell);
++                    state.overview_command_fallback(grid, show);
++                });
++            }
++        });
++    }
++
+     fn spawn(&self, fut: impl Future<Output = ()> + 'static) {
+         let _ = self.0.executor.schedule(fut);
+     }

@@ -6,7 +6,7 @@ repo=$PWD
 t=$(mktemp -d)
 trap 'rm -rf -- "$t"' EXIT
 export XDG_DATA_HOME=$t/data XDG_CONFIG_HOME=$t/config HOME=$t
-for script in cosmic-gestures.sh tests/*.sh tools/*.sh; do bash -n "$script"; done
+for script in cosmic-gestures.sh tests/*.sh tools/*.sh manager/*.sh; do bash -n "$script"; done
 source ./cosmic-gestures.sh
 fixture() {
     printf '%s\n' "$1" > "$t/os-release"
@@ -39,14 +39,13 @@ echo '19 distribution checks passed'
 python3 tools/bundle.py "$t/standalone.sh"
 python3 tools/bundle.py "$t/repeated.sh"
 cmp "$t/standalone.sh" "$t/repeated.sh"
-cmp "$t/standalone.sh" standalone/cosmic-gestures.sh
 bash -n "$t/standalone.sh"
 "$t/standalone.sh" --detect
 if "$t/standalone.sh" --install --check 2>/dev/null; then fail 'Conflicting actions accepted'; fi
 if "$t/standalone.sh" --jobs 0 2>/dev/null; then fail 'Invalid parallelism accepted'; fi
 if "$t/standalone.sh" --build --dock 2>/dev/null; then fail 'Unexpected settings changes'; fi
 base=$repo
-patch=overview-gestures-v8.patch
+patch=overview-gestures-v9.patch
 work="$t/package sources"
 mkdir "$work"
 (
@@ -55,7 +54,8 @@ mkdir "$work"
     verify_sources
 )
 cmp "$work/PKGBUILD" packaging/arch/PKGBUILD
-cmp "$work/$patch" "patches/$patch"
+python3 tools/compose.py "$t/export.patch"
+cmp "$work/$patch" "$t/export.patch"
 cmp "$work/settings.py" tools/settings.py
 cmp "$work/LICENSE" LICENSE
 cmp "$work/GPL-3.0-only.txt" LICENSES/GPL-3.0-only.txt

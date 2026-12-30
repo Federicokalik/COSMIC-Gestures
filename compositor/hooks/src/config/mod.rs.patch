@@ -1,0 +1,49 @@
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index 4d47576..e1f76c2 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -66,6 +66,7 @@ pub struct Config {
+     pub cosmic_helper: cosmic_config::Config,
+     /// cosmic-config comp configuration for `com.system76.CosmicComp`
+     pub cosmic_conf: CosmicCompConfig,
++    pub(crate) gesture_preferences: crate::input::gestures::preferences::Preferences,
+     /// cosmic-config context for `com.system76.CosmicSettings.Shortcuts`
+     pub settings_context: cosmic_config::Config,
+     /// Key bindings from `com.system76.CosmicSettings.Shortcuts`
+@@ -173,6 +174,28 @@ pub enum ColorFilter {
+ 
+ impl Config {
+     pub fn load(loop_handle: &LoopHandle<'_, State>, kiosk_mode: bool) -> Config {
++        use crate::input::gestures::preferences::{APP_ID, KEY, Preferences, VERSION};
++        let mut gesture_preferences = Preferences::default();
++        if let Ok(ctx) = cosmic_config::Config::new(APP_ID, VERSION) {
++            match cosmic_config::calloop::ConfigWatchSource::new(&ctx) {
++                Ok(source) => {
++                    if let Err(err) = loop_handle.insert_source(source, |(cfg, _), (), state| {
++                        match cfg.get_local::<Preferences>(KEY) {
++                            Ok(p) => state.common.config.gesture_preferences = p,
++                            Err(cosmic_config::Error::NotFound) => {
++                                state.common.config.gesture_preferences = Preferences::default();
++                            }
++                            Err(err) => warn!(?err, "Keeping previous gesture settings"),
++                        }
++                    }) {
++                        warn!(?err, "Couldn't register gesture settings watcher");
++                    }
++                }
++                Err(err) => warn!(?err, "Couldn't watch gesture settings"),
++            }
++            gesture_preferences = ctx.get_local::<Preferences>(KEY).unwrap_or_default();
++        }
++
+         let config = cosmic_config::Config::new("com.system76.CosmicComp", 1).unwrap();
+         let source = cosmic_config::calloop::ConfigWatchSource::new(&config).unwrap();
+         loop_handle
+@@ -345,6 +368,7 @@ impl Config {
+         Config {
+             dynamic_conf: Self::load_dynamic(&xdg),
+             cosmic_conf: cosmic_comp_config,
++            gesture_preferences,
+             cosmic_helper: config,
+             settings_context,
+             shortcuts,

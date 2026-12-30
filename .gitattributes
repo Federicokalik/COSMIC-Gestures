@@ -6,3 +6,4 @@ PKGBUILD text eol=lf
 
 *.gif binary
 *.mp4 binary
+compositor/hooks/**/*.patch whitespace=-blank-at-eol,-blank-at-eof

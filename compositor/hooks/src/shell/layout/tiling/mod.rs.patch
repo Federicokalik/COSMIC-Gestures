@@ -1,0 +1,116 @@
+diff --git a/src/shell/layout/tiling/mod.rs b/src/shell/layout/tiling/mod.rs
+index 12f7e40..4553f1b 100644
+--- a/src/shell/layout/tiling/mod.rs
++++ b/src/shell/layout/tiling/mod.rs
+@@ -3907,6 +3907,7 @@ impl TilingLayout {
+         seat: Option<&Seat<State>>,
+         focused: Option<&CosmicMapped>,
+         non_exclusive_zone: Rectangle<i32, Local>,
++        desktop_alpha: f32,
+         overview: (OverviewMode, Option<(SwapIndicator, Option<&Tree<Data>>)>),
+         resize_indicator: Option<(ResizeMode, ResizeIndicator)>,
+         indicator_thickness: u8,
+@@ -3990,6 +3991,7 @@ impl TilingLayout {
+ 
+             // all old windows we want to fade out
+             render_old_tree_windows(
++                desktop_alpha,
+                 reference_tree,
+                 target_tree,
+                 renderer,
+@@ -4031,6 +4033,7 @@ impl TilingLayout {
+ 
+         // all alive windows
+         render_new_tree_windows(
++            desktop_alpha,
+             target_tree,
+             reference_tree,
+             renderer,
+@@ -4075,6 +4078,7 @@ impl TilingLayout {
+         renderer: &mut R,
+         seat: Option<&Seat<State>>,
+         non_exclusive_zone: Rectangle<i32, Local>,
++        desktop_alpha: f32,
+         overview: (OverviewMode, Option<(SwapIndicator, Option<&Tree<Data>>)>),
+         theme: &cosmic::theme::CosmicTheme,
+         scanout_node: Option<DrmNode>,
+@@ -4147,6 +4151,7 @@ impl TilingLayout {
+ 
+             // all old windows we want to fade out
+             render_old_tree_popups(
++                desktop_alpha,
+                 reference_tree,
+                 target_tree,
+                 renderer,
+@@ -4185,6 +4190,7 @@ impl TilingLayout {
+ 
+         // all alive windows
+         render_new_tree_popups(
++            desktop_alpha,
+             target_tree,
+             reference_tree,
+             renderer,
+@@ -4865,6 +4871,7 @@ where
+ }
+ 
+ fn render_old_tree_popups<R>(
++    desktop_alpha: f32,
+     reference_tree: &Tree<Data>,
+     target_tree: &Tree<Data>,
+     renderer: &mut R,
+@@ -4889,6 +4896,7 @@ fn render_old_tree_popups<R>(
+         percentage,
+         is_swap_mode,
+         |mapped, elem_geometry, geo, alpha, _| {
++            let alpha = alpha * desktop_alpha;
+             mapped.push_popup_render_elements(
+                 renderer,
+                 geo.loc.as_logical().to_physical_precise_round(output_scale) - elem_geometry.loc,
+@@ -4902,6 +4910,7 @@ fn render_old_tree_popups<R>(
+ }
+ 
+ fn render_old_tree_windows<R>(
++    desktop_alpha: f32,
+     reference_tree: &Tree<Data>,
+     target_tree: &Tree<Data>,
+     renderer: &mut R,
+@@ -4959,6 +4968,7 @@ fn render_old_tree_windows<R>(
+         percentage,
+         is_swap_mode,
+         |mapped, elem_geometry, geo, alpha, is_minimizing| {
++            let alpha = alpha * desktop_alpha;
+             let radius = mapped.corner_radius(geo.size.as_logical(), indicator_thickness);
+             if is_minimizing && indicator_thickness > 0 {
+                 push(CosmicMappedRenderElement::FocusIndicator(
+@@ -5096,6 +5106,7 @@ fn render_old_tree(
+ }
+ 
+ fn render_new_tree_popups<R>(
++    desktop_alpha: f32,
+     target_tree: &Tree<Data>,
+     reference_tree: Option<&Tree<Data>>,
+     renderer: &mut R,
+@@ -5132,6 +5143,7 @@ fn render_new_tree_popups<R>(
+         swap_tree,
+         swap_desc.as_ref(),
+         |_node_id, data, geo, _original_geo, alpha, _| {
++            let alpha = alpha * desktop_alpha;
+             if let Data::Mapped { mapped, .. } = data {
+                 let elem_geometry = mapped.geometry().to_physical_precise_round(output_scale);
+ 
+@@ -5150,6 +5162,7 @@ fn render_new_tree_popups<R>(
+ }
+ 
+ fn render_new_tree_windows<R>(
++    desktop_alpha: f32,
+     target_tree: &Tree<Data>,
+     reference_tree: Option<&Tree<Data>>,
+     renderer: &mut R,
+@@ -5334,6 +5347,7 @@ fn render_new_tree_windows<R>(
+         swap_tree,
+         swap_desc.as_ref(),
+         |node_id, data, geo, original_geo, alpha, animating| {
++            let alpha = alpha * desktop_alpha;
+             if swap_desc.as_ref().map(|desc| &desc.node) == Some(&node_id)
+                 || focused.as_ref() == Some(&node_id)
+             {

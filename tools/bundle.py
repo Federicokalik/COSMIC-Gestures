@@ -3,6 +3,7 @@
 """Build a self-contained source installer without fetching anything."""
 from pathlib import Path
 import sys
+import compose
 
 project = Path(__file__).resolve().parents[1]
 output = Path(sys.argv[1]) if len(sys.argv) > 1 else project / "dist/cosmic-gestures.sh"
@@ -15,13 +16,13 @@ head = head.replace("SPDX-License-Identifier: MIT", "SPDX-License-Identifier: MI
 blocks = ["copy_sources() {\n"]
 for source, target in [
     ("packaging/arch/PKGBUILD", "PKGBUILD"),
-    ("patches/overview-gestures-v8.patch", "overview-gestures-v8.patch"),
+    (None, "overview-gestures-v9.patch"),
     ("tools/settings.py", "settings.py"),
     ("LICENSE", "LICENSE"),
     ("LICENSES/GPL-3.0-only.txt", "GPL-3.0-only.txt"),
     ("NOTICE.md", "NOTICE.md"),
 ]:
-    data = (project / source).read_text()
+    data = compose.render() if source is None else (project / source).read_text()
     marker = "CG_END_" + str(len(blocks))
     if marker in data.splitlines() or not data.endswith("\n"):
         raise ValueError(source)

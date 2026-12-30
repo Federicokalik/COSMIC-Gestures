@@ -1,0 +1,17 @@
+diff --git a/src/backend/render/wayland/mod.rs b/src/backend/render/wayland/mod.rs
+index c2b7d4e..15ef5f8 100644
+--- a/src/backend/render/wayland/mod.rs
++++ b/src/backend/render/wayland/mod.rs
+@@ -18,10 +18,12 @@ use crate::backend::render::{
+ 
+ pub mod blur_effect;
+ pub mod clipped_surface;
++pub mod overview_chrome;
+ 
+ render_elements! {
+     pub SurfaceRenderElement<R> where R: AsGlowRenderer + ImportAll, R::TextureId: Send;
+     Blur=BlurElement,
++    OverviewChrome=overview_chrome::OverviewChrome<R>,
+     Clipped=ClippedSurfaceRenderElement<R>,
+     Wayland=WaylandSurfaceRenderElement<R>,
+ }

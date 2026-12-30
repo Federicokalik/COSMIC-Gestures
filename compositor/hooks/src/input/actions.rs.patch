@@ -1,0 +1,22 @@
+diff --git a/src/input/actions.rs b/src/input/actions.rs
+index 6015ff8..adf9dc5 100644
+--- a/src/input/actions.rs
++++ b/src/input/actions.rs
+@@ -142,6 +142,17 @@ impl State {
+                     &mut self.common.workspace_state.update(),
+                 );
+             }
++            SwipeAction::OverviewNext | SwipeAction::OverviewPrev => {
++                self.begin_space_slide(
++                    &seat.active_output(),
++                    matches!(action, SwipeAction::OverviewNext),
++                    wraparound,
++                );
++            }
++            SwipeAction::ShowOverview => self.begin_overview_swipe(false, false),
++            SwipeAction::HideOverview => self.begin_overview_swipe(false, true),
++            SwipeAction::ShowGrid => self.begin_overview_swipe(true, false),
++            SwipeAction::HideGrid => self.begin_overview_swipe(true, true),
+         }
+     }
+ 

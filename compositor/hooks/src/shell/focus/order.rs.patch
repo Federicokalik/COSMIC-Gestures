@@ -1,0 +1,79 @@
+diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
+index 937fa31..0c6b3de 100644
+--- a/src/shell/focus/order.rs
++++ b/src/shell/focus/order.rs
+@@ -20,7 +20,7 @@ use crate::{
+     utils::{
+         geometry::*,
+         prelude::OutputExt,
+-        quirks::{WORKSPACE_OVERVIEW_NAMESPACE, workspace_overview_is_open},
++        quirks::{WORKSPACE_OVERVIEW_NAMESPACE, overview_scene_is_open},
+     },
+     wayland::protocols::{session_lock_layer::layer_show_on_lock, workspace::WorkspaceHandle},
+ };
+@@ -219,13 +219,13 @@ fn render_input_order_internal<R: 'static>(
+         .last()
+         .zip(fullscreen)
+         .is_some_and(|(target, fullscreen)| target == &fullscreen.surface);
+-    let overview_is_open = workspace_overview_is_open(output);
+-    let has_focused_fullscreen = if is_active_workspace {
++    let overview_is_open = overview_scene_is_open(output);
++    let has_focused_fullscreen = if overview_is_open {
++        false
++    } else if is_active_workspace {
+         let current_focus = seat.get_keyboard().unwrap().current_focus();
+         matches!(current_focus, Some(KeyboardFocusTarget::Fullscreen(_)))
+-            || (current_focus.is_none()
+-                && focus_stack_is_valid_fullscreen
+-                && !workspace_overview_is_open(output))
++            || (current_focus.is_none() && focus_stack_is_valid_fullscreen && !overview_is_open)
+     } else {
+         focus_stack_is_valid_fullscreen && !overview_is_open
+     };
+@@ -516,7 +516,7 @@ fn layer_surfaces(
+     element_filter: ElementFilter,
+ ) -> impl Iterator<Item = (LayerSurface, Point<i32, Global>)> + '_ {
+     // we want to avoid deadlocks on the layer-map in callbacks, so we need to clone the layer surfaces
+-    let layers = {
++    let mut layers = {
+         let layer_map = layer_map_for_output(output);
+         layer_map
+             .layers_on(layer)
+@@ -525,11 +525,36 @@ fn layer_surfaces(
+             .collect::<Vec<_>>()
+     };
+ 
++    // Top surfaces are traversed front to back for drawing and hit testing.
++    // Preserve all unrelated ordering, including notifications and overlays.
++    if layer == Layer::Top
++        && matches!(
++            element_filter,
++            ElementFilter::LayerShellOnly | ElementFilter::OverviewGesture
++        )
++    {
++        for name in ["Dock", "Panel"] {
++            if let Some(page) = layers.iter().position(|(s, _)| {
++                matches!(
++                    s.namespace(),
++                    WORKSPACE_OVERVIEW_NAMESPACE | crate::utils::quirks::GRID_NAMESPACE
++                )
++            }) && let Some(panel) = layers.iter().position(|(s, _)| s.namespace() == name)
++                && panel > page
++            {
++                let item = layers.remove(panel);
++                layers.insert(page, item);
++            }
++        }
++    }
+     layers
+         .into_iter()
+         .filter(move |(s, _)| {
+             !(element_filter == ElementFilter::ExcludeWorkspaceOverview
+-                && s.namespace() == WORKSPACE_OVERVIEW_NAMESPACE)
++                && matches!(
++                    s.namespace(),
++                    WORKSPACE_OVERVIEW_NAMESPACE | crate::utils::quirks::GRID_NAMESPACE
++                ))
+         })
+         .map(|(surface, geometry)| (surface, geometry.loc.as_local().to_global(output)))
+ }
