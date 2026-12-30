@@ -5,7 +5,7 @@ set -euo pipefail
 [[ -f /.dockerenv && $PWD == /work && $EUID == 0 ]] || exit 2
 case "$1" in
  arch)
-    pacman -Syu --noconfirm --needed base-devel git rust just clang meson ninja libinput seatd libdisplay-info libxkbcommon pixman mesa wayland python openssl fontconfig dbus libxcb cosmic-comp cosmic-workspaces cosmic-app-library
+    pacman -Syu --noconfirm --needed base-devel git rust just clang meson ninja libinput seatd libdisplay-info libxkbcommon pixman mesa wayland python openssl fontconfig ttf-dejavu dbus libxcb cosmic-comp cosmic-workspaces cosmic-app-library
     ;;
  fedora)
     dnf -y install dnf5-plugins git cargo rust just rpm-build gcc-c++ clang-devel make cmake meson ninja-build libinput-devel "pkgconfig(libseat)" libdisplay-info-devel libxkbcommon-devel pixman-devel mesa-libgbm-devel mesa-libEGL-devel wayland-devel fontconfig-devel dbus-devel libxcb-devel systemd-devel openssl openssl-devel bsdtar sudo cosmic-comp cosmic-workspaces cosmic-app-library
