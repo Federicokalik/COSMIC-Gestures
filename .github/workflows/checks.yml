@@ -32,4 +32,8 @@ jobs:
           git apply "$RUNNER_TEMP/gestures.patch"
           cargo check --locked
       - name: Test native settings manager
-        run: cargo test --locked --manifest-path manager/Cargo.toml
+        run: |
+          cargo fmt --manifest-path manager/Cargo.toml -- --check
+          cargo test --locked --manifest-path manager/Cargo.toml
+          cargo build --locked --manifest-path manager/Cargo.toml
+          ./manager/target/debug/cosmic-gestures --status

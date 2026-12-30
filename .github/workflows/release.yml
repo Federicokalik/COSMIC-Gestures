@@ -1,0 +1,60 @@
+name: Release
+on:
+  workflow_call:
+    secrets:
+      signing_key:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing verified prerelease to promote
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.workflow == 'COSMIC updates' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: incoming
+      - run: python3 tools/publish.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.signing_key }}
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    environment: stable
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^cg-[0-9]+-[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true
+          gh release download "$TAG" -D verify
+          cd verify
+          openssl dgst -sha256 -verify ../compatibility/release.pem -signature catalog.sig catalog.json
+          jq -e --arg tag "$TAG" '.tag==$tag' catalog.json
+          jq -r '.builds[] | (.manager,.compositor) | "\(.sha256)  \(.name)"' catalog.json | sha256sum -c -
+          jq -r '.archive+"  cosmic-gestures.tar.gz"' catalog.json | sha256sum -c -
+          jq -r '.installer+"  install.sh"' catalog.json | sha256sum -c -
+          cd ..
+          gh release view "$TAG" --json body --jq .body | sed '1s/Automated prerelease/Stable release approved by maintainer/' > notes
+          gh release edit "$TAG" --prerelease=false --notes-file notes

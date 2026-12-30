@@ -2,7 +2,7 @@
 
 Move from your desktop to open windows and installed apps with three fingers. The compositor tracks your swipe, so you can pause halfway, change direction or let go to finish the transition.
 
-**0.9.0-dev · COSMIC 1.12.0 · x86_64**
+**0.9.0-dev · COSMIC 1.12.0+ · x86_64**
 
 Developed on CachyOS. This experimental patch replaces the system `cosmic-comp` package. It runs inside the compositor and adds no background service.
 
@@ -25,6 +25,25 @@ Developed on CachyOS. This experimental patch replaces the system `cosmic-comp` 
 
 </details>
 
+## Automated releases
+
+GitHub Actions monitors stable COSMIC tags and tests each distribution independently. Successful profiles can publish **automatic prereleases**. These builds may have passed automated checks without a live desktop test. Only the maintainer promotes a prerelease to stable. See [release setup and validation](docs/releases.md).
+
+The new pipeline is under development. Until the signing key and release jobs are configured, no signed builds are available through this checkout. Only install a build matching your distribution, architecture and exact COSMIC revisions.
+
+| Target | Package | Validation |
+| --- | --- | --- |
+| Arch Linux and compatible derivatives | `.pkg.tar.zst` | Development on CachyOS. Exact distro revisions required. |
+| Pop!_OS 24.04 | `.deb` | Native recipe pending validation on Pop!_OS |
+| Fedora 44 and 45, mutable installations | `.rpm` | Native recipe pending validation on Fedora |
+| Debian, Ubuntu and related distributions | DEB family | Theoretical compatibility only, untested. No automatic fallback to Pop packages. |
+
+[Report a bug](https://github.com/Federicokalik/COSMIC-Gestures/issues) with distribution, COSMIC package versions, release tag and steps to reproduce. Keep backups private.
+
+Download the manager package or review and run `bash install.sh` from a trusted release. The small bootstrap downloads the matching source archive and checks its pinned hash. The archive and checkout also include a local installer. Run the manager without sudo. Installing or opening it leaves the compositor unchanged.
+
+Select **Cerca su GitHub** to browse the signed builds. The newest compatible release is selected even if it is a prerelease. **Scarica e installa** starts a cancellable download after confirmation. COSMIC Terminal checks the backup and asks before replacing the compositor. Start a new session yourself. To recover offline, run `cosmic-gestures-restore` from a TTY as the same user.
+
 ## Native settings manager
 
 This development branch includes a Rust / libcosmic app with an Italian interface. Open the **repository root** in Codex or Claude Code. The [development guide](AGENTS.md) maps the modules, verification steps and upstream workflow. See [the Italian quick start](manager/README.md) for installation, recovery and desktop integration.
@@ -38,7 +57,7 @@ Run `python3 manager/menu.py` to register the local binary with the desktop, or 
 
 ![The libcosmic settings view rendered by the headless test with a v8 package](docs/screenshots/manager.png)
 
-**Upgrading from v8** requires a one-time compositor update and a fresh session. The app can store preferences in advance. Use **Installa** on a supported system to open the existing installer in COSMIC Terminal. Check the package and confirm in Pacman. Run the manager without sudo. **Aggiorna** refreshes the package status after the terminal finishes.
+**Upgrading from v8** requires a one-time compositor update and a fresh session. The app can store preferences in advance. A compatible build and the exact installed package are required for replacement. Run the manager without sudo. **Aggiorna** refreshes the package status after the terminal finishes.
 
 The master switch releases three-finger gestures to clients. Separate controls cover horizontal swipes on the desktop and in the overview, vertical overview gestures, the app grid, adaptive empty workspaces and dock reveal. Disabling a parent preserves dependent choices. **Reimposta** returns to the defaults below. The compositor watches a single COSMIC configuration key and takes a snapshot at swipe begin. Closing the manager does not stop gesture handling.
 
@@ -68,7 +87,7 @@ bash cosmic-gestures.sh --detect
 bash cosmic-gestures.sh --check
 ```
 
-The source installer in the checkout uses Python 3 to assemble the compositor patch. The [generated standalone script](#build-the-standalone-installer) includes its sources and can be copied to another machine. The v8 download above predates the preferences manager.
+The source installer in the checkout uses Python 3 to assemble the compositor patch. The [modular archive](#build-the-source-archive) keeps sources and scripts separate. The v8 download above predates the preferences manager.
 
 `--detect` reads `ID` and `ID_LIKE` from `/etc/os-release` with a fallback to `/usr/lib/os-release`. It reports both the installed distribution and its Linux family. For example, CachyOS maps to `arch` and Pop!_OS maps to `debian`. Both checks are read-only.
 
@@ -76,12 +95,12 @@ The source installer in the checkout uses Python 3 to assemble the compositor pa
 | --- | --- |
 | CachyOS x86_64 | Development platform |
 | Arch Linux and mutable Arch derivatives | Experimental Pacman build, subject to the version checks below |
-| Debian, Ubuntu, Pop!_OS, Fedora, openSUSE, NixOS and others | Detection only |
+| Other distributions | Detection only in this legacy Arch script |
 | SteamOS, unrecognized systems and other architectures | Installation disabled |
 
-The Arch recipe requires `cosmic-comp`, `cosmic-workspaces` and `cosmic-app-library` **1.12.0**. It preserves the package epoch and targets revision `1.10`. A newer compositor revision stops the build. Do not downgrade COSMIC to use this patch. Use a mutable installation where Pacman owns the desktop packages.
+The legacy Arch source recipe requires `cosmic-comp`, `cosmic-workspaces` and `cosmic-app-library` **1.12.0**. It preserves the package epoch and targets revision `1.10`. A newer compositor revision stops the build. Do not downgrade COSMIC to use this patch. Use a mutable installation where Pacman owns the desktop packages.
 
-## Build and install
+## Legacy Arch source build and installation
 
 Run the script as your regular user. Review the [compositor modules and hooks](compositor/) and [PKGBUILD](packaging/arch/PKGBUILD) first. On an up-to-date supported installation, install `base-devel` if needed. The build downloads the pinned upstream source and Cargo dependencies. Makepkg may ask to install missing build dependencies.
 
@@ -114,7 +133,7 @@ For an installation made by the manager, use **Ripristina** or this recovery com
 bash cosmic-gestures.sh --rollback "${XDG_DATA_HOME:-$HOME/.local/share}/cosmic-gestures/manager/current"
 ```
 
-For the CLI example above, run the following from the checkout or use the absolute path to the standalone script. If the desktop fails to start, switch to a text console with Ctrl+Alt+F3 and sign in first.
+For the CLI example above, run the following from the checkout or use the absolute path to the extracted cosmic-gestures.sh. If the desktop fails to start, switch to a text console with Ctrl+Alt+F3 and sign in first.
 
 ```bash
 bash cosmic-gestures.sh --rollback "$HOME/cosmic-gestures-v9"
@@ -128,16 +147,16 @@ Hide private content on every monitor and workspace. Open one or two example win
 
 After reviewing the two PNG files for private information, run `bash tools/screenshots.sh /path/to/overview.png /path/to/apps.png` to put the pair into the README. This step only updates the local checkout.
 
-## Build the standalone installer
+## Build the source archive
 
 ```bash
 python3 tools/bundle.py
-bash dist/cosmic-gestures.sh --detect
+tar -tzf dist/cosmic-gestures.tar.gz
 bash tests/check.sh
 bash tests/patch.sh /path/to/cosmic-comp
 ```
 
-The generated file includes the patch, Arch recipe, optional settings helper and license notices. Build the graphical manager separately from the checkout. It can be copied to another machine by itself. Building COSMIC still needs network access or cached sources. The patch test reads [the pinned upstream commit](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf) from a local Git checkout, checks application and reversal, and runs the Rust motion tests in a temporary directory.
+The archive includes the patch, native recipes, manager sources, tests, helper scripts and license notices. Keep the extracted tree together. Building COSMIC still needs network access or cached sources. The patch test reads [the pinned upstream commit](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf) from a local Git checkout, checks application and reversal, and runs the Rust motion tests in a temporary directory.
 
 ## License
 

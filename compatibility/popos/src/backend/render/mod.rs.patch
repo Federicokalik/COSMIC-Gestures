@@ -1,0 +1,474 @@
+diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
+index 8868bc5..bdbc0fc 100644
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -34,7 +34,10 @@ use crate::{
+         grabs::{SeatMenuGrabState, SeatMoveGrabState},
+         zoom::ZoomState,
+     },
+-    utils::{prelude::*, quirks::workspace_overview_is_open},
++    utils::{
++        prelude::*,
++        quirks::{WORKSPACE_OVERVIEW_NAMESPACE, workspace_overview_is_open},
++    },
+     wayland::{
+         handlers::{
+             compositor::FRAME_TIME_FILTER,
+@@ -90,6 +93,7 @@ pub mod animations;
+ pub mod cursor;
+ pub mod element;
+ pub mod hollow;
++pub(crate) mod overview;
+ pub mod shadow;
+ pub mod wayland;
+ use self::element::{AsGlowRenderer, CosmicElement};
+@@ -621,6 +625,7 @@ pub enum ElementFilter {
+     All,
+     ExcludeWorkspaceOverview,
+     LayerShellOnly,
++    OverviewGesture,
+ }
+ 
+ pub fn output_elements<R>(
+@@ -687,7 +692,13 @@ where
+ 
+     std::mem::drop(shell_guard);
+ 
+-    let element_filter = if workspace_overview_is_open(output) {
++    let interactive_overview = {
++        let shell = shell.read();
++        shell.session_lock.is_none() && shell.workspace_overview_progress.is_some()
++    };
++    let element_filter = if interactive_overview {
++        ElementFilter::OverviewGesture
++    } else if crate::utils::quirks::overview_scene_is_open(output) {
+         ElementFilter::LayerShellOnly
+     } else {
+         ElementFilter::All
+@@ -767,6 +778,26 @@ where
+     );
+ 
+     let shell = shell.read();
++    let transition =
++        if element_filter == ElementFilter::OverviewGesture && shell.session_lock.is_none() {
++            shell.workspace_overview_progress
++        } else {
++            None
++        };
++    // The visible page moves on the first input frame, even if its peer
++    // has not yet committed. Map the peer directly at the shared seam.
++    let ready = transition.is_some() && workspace_overview_is_open(output);
++    let apps_ready =
++        transition.is_some_and(|s| s.grid) && crate::utils::quirks::app_grid_is_open(output);
++    let (p, mut grid) = transition.map_or((0., None), |s| s.frame(Instant::now()));
++    if grid.is_some() && !apps_ready && shell.seats.last_active().active_output() != *output {
++        grid = Some(0.);
++    }
++    let mut desktop_alpha = if (grid.is_some() && (ready || apps_ready)) || (ready && p >= 1.) {
++        0.0
++    } else {
++        1.0
++    };
+     let overview = shell.overview_mode();
+     let (resize_mode, resize_indicator) = shell.resize_mode();
+     let resize_indicator = resize_indicator.map(|indicator| (resize_mode, indicator));
+@@ -802,7 +833,7 @@ where
+         .find(|w| w.handle == current.0)
+         .ok_or(OutputNoMode)?;
+     let is_active_space = workspace.output == focused_output;
+-    let active_hint = if shell.active_hint {
++    let active_hint = if shell.active_hint && transition.is_none() {
+         theme.cosmic().active_hint as u8
+     } else {
+         0
+@@ -822,6 +853,30 @@ where
+         })
+         .unwrap_or_else(|| ((0., 0.).into(), 1.));
+ 
++    // Always clip the moving pages below the actual reserved top edge,
++    // including transparent panels, fractional scales and floating margins.
++    let top = if matches!(
++        element_filter,
++        ElementFilter::OverviewGesture | ElementFilter::LayerShellOnly
++    ) {
++        let map = smithay::desktop::layer_map_for_output(output);
++        let edge = map.non_exclusive_zone().loc.y;
++        ((edge as f64 * scale).round() as i32).clamp(0, output_size.h)
++    } else {
++        0
++    };
++    // A lateral handoff has two real pages sharing one pixel edge. Sample
++    // both once per output, even if a layer commits during this frame.
++    let slide = set
++        .overview_slide
++        .filter(|s| {
++            shell.session_lock.is_none()
++                && zoom_scale == 1.
++                && (element_filter == ElementFilter::LayerShellOnly
++                    || transition.is_some_and(|t| t.lateral || (t.next_swipe_ready() && p >= 1.)))
++                && (s.motion.flight.is_none() || s.motion.animating())
++        })
++        .map(|s| (s, s.motion.sample()));
+     let crop_to_output = |element: WorkspaceRenderElement<R>| {
+         CropRenderElement::from_element(
+             RescaleRenderElement::from_element(
+@@ -837,6 +892,30 @@ where
+         )
+     };
+ 
++    let crop_desktop = |element: WorkspaceRenderElement<R>| {
++        let p = if ready && grid.is_none() {
++            p as f64
++        } else {
++            0.0
++        };
++        let (anchor, factor) = if zoom_scale == 1.0 && p > 0.0 {
++            (
++                Point::from((output_size.w / 2, -4 * output_size.h)),
++                1.0 - 0.25 * p,
++            )
++        } else {
++            (
++                focal_point.as_logical().to_physical(scale).to_i32_round(),
++                zoom_scale,
++            )
++        };
++        CropRenderElement::from_element(
++            RescaleRenderElement::from_element(element, anchor, factor),
++            scale,
++            Rectangle::from_size(output_size),
++        )
++    };
++
+     render_input_order::<()>(&shell, output, previous, current, element_filter, |stage| {
+         match stage {
+             Stage::ZoomUI => {
+@@ -851,6 +930,7 @@ where
+             }
+             Stage::LayerPopup {
+                 popup,
++                layer,
+                 location,
+                 workspace_idx,
+                 ..
+@@ -863,6 +943,15 @@ where
+                 })
+                 .unwrap_or([0; 4]);
+ 
++                let interactive_layer = transition.is_some()
++                    && (layer.namespace() == WORKSPACE_OVERVIEW_NAMESPACE
++                        || (grid.is_some()
++                            && layer.namespace() == crate::utils::quirks::GRID_NAMESPACE));
++                // Popups are not part of the preview layout.
++                if interactive_layer && zoom_scale == 1.0 {
++                    return ControlFlow::Continue(());
++                }
++                let layer_alpha = 1.0;
+                 let namespace = output
+                     .user_data()
+                     .get::<OutputId>()
+@@ -878,7 +967,7 @@ where
+                         .to_physical_precise_round(scale),
+                     geometry.to_local(output).as_logical().to_f64(),
+                     Scale::from(scale),
+-                    1.0,
++                    layer_alpha,
+                     false,
+                     radii,
+                     None,
+@@ -888,7 +977,7 @@ where
+                         elements.extend(
+                             crop_to_output(NamespacedElement::new(elem, namespace).into())
+                                 .map(Into::into),
+-                        )
++                        );
+                     },
+                     None,
+                 )
+@@ -898,6 +987,44 @@ where
+                 location,
+                 workspace_idx,
+             } => {
++                let mut location = location;
++                let mut dock_opacity = 1.;
++                if layer.namespace() == "Dock"
++                    && set.dock_hidden > 0
++                    && zoom_scale == 1.
++                    && transition.is_some_and(|s| s.revealing_dock())
++                {
++                    let current = crate::utils::quirks::dock_hidden_distance(output);
++                    let reveal = if transition.is_some_and(|s| s.direct_apps) {
++                        if apps_ready { grid.unwrap_or(0.) } else { 0. }
++                    } else if ready {
++                        p
++                    } else {
++                        0.
++                    };
++                    let reveal = if transition.is_some_and(|s| !s.grid) {
++                        let space = set.dock_clearance.lock().ok().and_then(|v| *v);
++                        crate::input::gestures::overview_motion::dock_reveal(
++                            set.dock_hidden,
++                            space,
++                            reveal,
++                        )
++                    } else {
++                        reveal
++                    };
++                    // Preserve the activation handle. Only soften the first
++                    // exposed pixels when a hidden dock has been raised.
++                    dock_opacity = crate::input::gestures::overview_motion::dock_opacity(
++                        set.dock_hidden,
++                        current,
++                        reveal,
++                    );
++                    location.y += crate::input::gestures::overview_motion::dock_offset(
++                        set.dock_hidden,
++                        current,
++                        reveal,
++                    );
++                }
+                 let mut geometry = layer.geometry().as_global();
+                 geometry.loc += location;
+                 let geometry = geometry.to_local(output).as_logical();
+@@ -911,37 +1038,109 @@ where
+                 })
+                 .unwrap_or([0; 4]);
+ 
++                let interactive_layer = transition.is_some()
++                    && (layer.namespace() == WORKSPACE_OVERVIEW_NAMESPACE
++                        || (grid.is_some()
++                            && layer.namespace() == crate::utils::quirks::GRID_NAMESPACE));
++                let moving = interactive_layer && zoom_scale == 1.0;
++                let is_grid = layer.namespace() == crate::utils::quirks::GRID_NAMESPACE;
++                if moving && grid.is_none() && p <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
++                if moving && grid.is_none() && p >= 1.0 && ready {
++                    desktop_alpha = 0.0;
++                }
++                let compose_page = moving
++                    || (element_filter == ElementFilter::LayerShellOnly
++                        && shell.session_lock.is_none()
++                        && zoom_scale == 1.0
++                        && (layer.namespace() == WORKSPACE_OVERVIEW_NAMESPACE || is_grid));
++                // app-library creates a fullscreen layer before it supplies
++                // the panel padding. Never blur the whole display in between.
++                let page_blur = if is_grid && padded.size == geometry.size {
++                    0
++                } else {
++                    blur_strength
++                };
++                let layer_alpha = if is_grid && moving && !transition.is_some_and(|t| t.lateral) {
++                    grid.map_or(1., |q| {
++                        crate::input::gestures::overview_motion::smooth(q / 0.10)
++                    })
++                } else {
++                    1.
++                };
++                let layer_alpha = layer_alpha * dock_opacity;
+                 let namespace = output
+                     .user_data()
+                     .get::<OutputId>()
+                     .map(|id| id.namespace_for_workspace(workspace_idx))
+                     .unwrap_or(workspace_idx);
+ 
+-                push_render_elements_from_surface_tree(
+-                    renderer,
+-                    layer.wl_surface(),
+-                    location
+-                        .to_local(output)
+-                        .as_logical()
+-                        .to_physical_precise_round(scale),
+-                    geometry.to_f64(),
+-                    Scale::from(scale),
+-                    1.0,
+-                    false,
+-                    radii,
+-                    padded.to_f64(),
+-                    blur_strength,
+-                    FRAME_TIME_FILTER,
+-                    &mut |elem| {
+-                        elements.extend(
+-                            crop_to_output(NamespacedElement::new(elem, namespace).into())
+-                                .map(Into::into),
++                // Two adjacent empty workspaces can use the same live app grid.
++                // Give each side a distinct render id and scissor.
++                let double_grid = is_grid
++                    && compose_page
++                    && slide.is_some_and(|(s, _)| s.pages.from_apps && s.pages.to_apps);
++                for copy in 0..=usize::from(double_grid) {
++                    let namespace = namespace ^ (copy << (usize::BITS - 3));
++                    let mut tree = Vec::new();
++                    push_render_elements_from_surface_tree(
++                        renderer,
++                        layer.wl_surface(),
++                        location
++                            .to_local(output)
++                            .as_logical()
++                            .to_physical_precise_round(scale),
++                        geometry.to_f64(),
++                        Scale::from(scale),
++                        layer_alpha,
++                        false,
++                        radii,
++                        padded.to_f64(),
++                        page_blur,
++                        FRAME_TIME_FILTER,
++                        &mut |elem| {
++                            if compose_page {
++                                tree.push(elem);
++                            } else {
++                                elements.extend(
++                                    crop_to_output(NamespacedElement::new(elem, namespace).into())
++                                        .map(Into::into),
++                                );
++                            }
++                        },
++                        None,
++                    );
++                    if !tree.is_empty()
++                        && overview::render(
++                            renderer,
++                            tree,
++                            layer.wl_surface(),
++                            namespace,
++                            workspace,
++                            set,
++                            output_size,
++                            top,
++                            theme.cosmic().radius_m()[0].round().clamp(8., 20.) as i32,
++                            scale,
++                            if moving { p } else { 1.0 },
++                            if slide.is_some() { None } else { grid },
++                            slide,
++                            copy,
++                            is_grid,
++                            shell.workspaces.layout
++                                == cosmic_comp_config::workspace::WorkspaceLayout::Horizontal,
++                            &mut elements,
+                         )
+-                    },
+-                    None,
+-                );
++                    {
++                        desktop_alpha = 0.0;
++                    }
++                }
+             }
+             Stage::OverrideRedirect { surface, location } => {
++                if desktop_alpha <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
+                 if let Some(wl_surface) = surface.wl_surface() {
+                     let mut geometry = surface.geometry().as_global();
+                     geometry.loc += location;
+@@ -955,27 +1154,33 @@ where
+                             .to_physical_precise_round(scale),
+                         geometry.to_local(output).as_logical().to_f64(),
+                         Scale::from(scale),
+-                        1.0,
++                        desktop_alpha,
+                         false,
+                         [0; 4],
+                         None,
+                         blur_strength,
+                         FRAME_TIME_FILTER,
+-                        &mut |elem| elements.extend(crop_to_output(elem.into()).map(Into::into)),
++                        &mut |elem| elements.extend(crop_desktop(elem.into()).map(Into::into)),
+                         None,
+                     );
+                 }
+             }
+             Stage::StickyPopups(layout) => {
++                if desktop_alpha <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
+                 let alpha = overview.0.floating_alpha();
+ 
+-                layout.render_popups(renderer, alpha, scanout_node, &mut |elem| {
+-                    if let Some(elem) = crop_to_output(elem.into()) {
++                layout.render_popups(renderer, alpha * desktop_alpha, scanout_node, &mut |elem| {
++                    if let Some(elem) = crop_desktop(elem.into()) {
+                         elements.push(elem.into())
+                     }
+                 });
+             }
+             Stage::Sticky(layout) => {
++                if desktop_alpha <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
+                 let alpha = overview.0.floating_alpha();
+ 
+                 let current_focus = (!move_active && is_active_space)
+@@ -992,26 +1197,30 @@ where
+                     }),
+                     resize_indicator.clone(),
+                     active_hint,
+-                    alpha,
++                    alpha * desktop_alpha,
+                     theme.cosmic(),
+                     scanout_node,
+                     &mut |elem| {
+-                        if let Some(elem) = crop_to_output(elem.into()) {
++                        if let Some(elem) = crop_desktop(elem.into()) {
+                             elements.push(elem.into())
+                         }
+                     },
+                 );
+             }
+             Stage::WorkspacePopups { workspace, offset } => {
++                if desktop_alpha <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
+                 workspace.render_popups(
+                     renderer,
+                     last_active_seat,
+                     !move_active && is_active_space,
++                    desktop_alpha,
+                     overview.clone(),
+                     theme.cosmic(),
+                     scanout_node,
+                     &mut |elem| {
+-                        if let Some(elem) = crop_to_output(elem) {
++                        if let Some(elem) = crop_desktop(elem) {
+                             elements.push(CosmicElement::Workspace(
+                                 RelocateRenderElement::from_element(
+                                     elem,
+@@ -1024,17 +1233,21 @@ where
+                 );
+             }
+             Stage::Workspace { workspace, offset } => {
++                if desktop_alpha <= 0.0 {
++                    return ControlFlow::Continue(());
++                }
+                 workspace.render(
+                     renderer,
+                     last_active_seat,
+                     !move_active && is_active_space,
++                    desktop_alpha,
+                     overview.clone(),
+                     resize_indicator.clone(),
+                     active_hint,
+                     theme.cosmic(),
+                     scanout_node,
+                     &mut |elem| {
+-                        if let Some(elem) = crop_to_output(elem) {
++                        if let Some(elem) = crop_desktop(elem) {
+                             elements.push(CosmicElement::Workspace(
+                                 RelocateRenderElement::from_element(
+                                     elem,
+@@ -1245,7 +1458,13 @@ where
+     let zoom_state = shell_ref.zoom_state().cloned();
+     std::mem::drop(shell_ref);
+ 
+-    let element_filter = if workspace_overview_is_open(output) {
++    let interactive_overview = {
++        let shell = shell.read();
++        shell.session_lock.is_none() && shell.workspace_overview_progress.is_some()
++    };
++    let element_filter = if interactive_overview {
++        ElementFilter::OverviewGesture
++    } else if crate::utils::quirks::overview_scene_is_open(output) {
+         ElementFilter::LayerShellOnly
+     } else {
+         ElementFilter::All

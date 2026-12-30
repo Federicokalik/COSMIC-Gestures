@@ -2,6 +2,8 @@
 mod backend;
 #[path = "../../compositor/overlay/src/input/gestures/preferences.rs"]
 pub mod preferences;
+mod releases;
+mod ui;
 
 use backend::{Feature, Operation, System};
 use cosmic::iced::{Length, Size};
@@ -27,6 +29,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 enum Message {
     Toggle(Feature, bool),
     Reload,
+    Browse,
+    Select(usize),
+    Tick,
+    Abort,
     Ask(Operation),
     Confirm,
     Cancel,
@@ -39,6 +45,7 @@ struct Manager {
     notice: String,
     writable: bool,
     confirm: Option<Operation>,
+    browser: releases::Browser,
 }
 
 impl Manager {
@@ -92,6 +99,7 @@ impl cosmic::Application for Manager {
             writable: false,
             notice: String::new(),
             confirm: None,
+            browser: Default::default(),
         };
         this.load();
         this.set_header_title("COSMIC Gestures".into());
@@ -103,8 +111,41 @@ impl cosmic::Application for Manager {
         (this, task)
     }
 
+    fn subscription(&self) -> cosmic::iced::Subscription<Message> {
+        if self.browser.worker.is_some() {
+            cosmic::iced::time::every(std::time::Duration::from_millis(100)).map(|_| Message::Tick)
+        } else {
+            cosmic::iced::Subscription::none()
+        }
+    }
+
     fn update(&mut self, message: Message) -> app::Task<Message> {
         match message {
+            Message::Browse => self.notice = self.browser.start(None).err().unwrap_or_default(),
+            Message::Select(index) => self.browser.selected = Some(index),
+            Message::Abort => {
+                self.browser.cancel();
+                self.notice = "Operazione annullata".into();
+            }
+            Message::Tick => {
+                if let Some(result) = self.browser.tick() {
+                    self.notice = match result {
+                        Ok(Some(token)) => self
+                            .system
+                            .launch(Operation::Install, Some(&token))
+                            .err()
+                            .unwrap_or_else(|| {
+                                "Download verificato. Conferma nel terminale, poi premi Aggiorna."
+                                    .into()
+                            }),
+                        Ok(None) if self.browser.token().is_none() => {
+                            "Nessuna build compatibile. Le preferenze restano salvate.".into()
+                        }
+                        Ok(None) => String::new(),
+                        Err(e) => e,
+                    };
+                }
+            }
             Message::Toggle(field, value) if self.writable => self.save(Some((field, value))),
             Message::Toggle(..) => (),
             Message::Reload => {
@@ -115,8 +156,13 @@ impl cosmic::Application for Manager {
             Message::Cancel => self.confirm = None,
             Message::Confirm => match self.confirm.take() {
                 Some(Operation::Defaults) if self.writable => self.save(None),
+                Some(Operation::Install) => {
+                    if let Some(token) = self.browser.token() {
+                        self.notice = self.browser.start(Some(token)).err().unwrap_or_default();
+                    }
+                }
                 Some(action) => {
-                    self.notice = match self.system.launch(action) {
+                    self.notice = match self.system.launch(action, None) {
                         Ok(()) => {
                             "Segui le istruzioni nel terminale. Al termine premi Aggiorna.".into()
                         }
@@ -189,36 +235,6 @@ impl cosmic::Application for Manager {
                 "Se il dock è nascosto, fallo comparire mentre le finestre si riducono.",
                 p.dock,
             ));
-        let mut maintenance = section().title("Gestione").add(
-            builder("Preferenze iniziali")
-                .description("Riattiva tutte le gesture del progetto.")
-                .control(
-                    button::standard("Reimposta").on_press_maybe(
-                        (self.writable && p != Preferences::default())
-                            .then_some(Message::Ask(Operation::Defaults)),
-                    ),
-                ),
-        );
-        if self.system.install {
-            maintenance = maintenance.add(
-                builder("Installa COSMIC Gestures 0.9")
-                    .description(
-                        "Compila cosmic-comp per COSMIC 1.12.0 e conserva il pacchetto attuale.",
-                    )
-                    .control(
-                        button::suggested("Installa").on_press(Message::Ask(Operation::Install)),
-                    ),
-            );
-        } else if self.system.restore {
-            maintenance = maintenance.add(
-                builder("Torna al pacchetto precedente")
-                    .description("Usa il backup creato dal gestore. Le preferenze restano salvate.")
-                    .control(
-                        button::destructive("Ripristina")
-                            .on_press(Message::Ask(Operation::Restore)),
-                    ),
-            );
-        }
         let content = widget::column::with_capacity(6)
             .spacing(16)
             .padding(20)
@@ -226,7 +242,7 @@ impl cosmic::Application for Manager {
             .push_maybe((!self.notice.is_empty()).then(|| widget::text::body(&self.notice)))
             .push(general)
             .push(overview)
-            .push(maintenance);
+            .push(self.maintenance());
         widget::scrollable(content).height(Length::Fill).into()
     }
 
@@ -243,9 +259,13 @@ impl cosmic::Application for Manager {
                 button::suggested("Reimposta"),
             ),
             Operation::Install => (
-                "Installare COSMIC Gestures 0.9?",
-                "Il terminale verificherà il backup e compilerà cosmic-comp. Pacman chiederà conferma prima di sostituirlo. Salva il lavoro e accedi di nuovo dopo l’installazione.",
-                button::suggested("Apri terminale"),
+                self.browser
+                    .selected
+                    .and_then(|i| self.browser.labels.get(i))
+                    .map(String::as_str)
+                    .unwrap_or("Installare COSMIC Gestures?"),
+                "Il gestore scaricherà e verificherà il pacchetto. Dopo il backup, conferma la sostituzione nel terminale. Salva il lavoro e accedi di nuovo dopo l’installazione.",
+                button::suggested("Scarica"),
             ),
             Operation::Restore => (
                 "Ripristinare il compositor precedente?",

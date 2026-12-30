@@ -22,7 +22,7 @@ fn settings_render_and_cancel_without_a_display() {
             detail: "Puoi salvare le preferenze ora. Per attivarle, installa la versione 0.9 e accedi di nuovo a COSMIC.".into(),
             install: true, restore: false,
         },
-        writable: true, notice: String::new(), confirm: None,
+        writable: true, notice: String::new(), confirm: None, browser:Default::default(),
     };
     let mut renderer = block_on(<cosmic::Renderer as Headless>::new(
         cosmic::font::default(),

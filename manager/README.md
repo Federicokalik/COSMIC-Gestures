@@ -1,4 +1,4 @@
-# COSMIC Gestures per COSMIC 1.12.0
+# COSMIC Gestures per COSMIC 1.12.0 e versioni successive
 
 Il gestore è scritto in Rust con libcosmic. È un’app di configurazione. Puoi chiuderla dopo aver salvato le preferenze.
 
@@ -15,7 +15,11 @@ Per aggiungerlo alle applicazioni del tuo utente, esegui `python3 manager/menu.p
 
 ## Prima attivazione
 
-Con la v8 gli interruttori salvano le preferenze per il prossimo aggiornamento. **Installa** apre una conferma e poi COSMIC Terminal. Lo script controlla la distribuzione, la versione e la disponibilità di una copia esatta del pacchetto in uso. Compila con due processi e chiede conferma tramite Pacman. Sono necessari una distribuzione Arch compatibile, `base-devel`, Python 3, Rust, Git, COSMIC Terminal e le dipendenze indicate nel [PKGBUILD](../packaging/arch/PKGBUILD). Accedi nuovamente a COSMIC al termine. Non serve riavviare il PC.
+Apri **Cerca su GitHub** per vedere le release firmate. La versione compatibile più recente viene preselezionata anche se è una prerelease automatica. Puoi scegliere un’altra build compatibile. Le release stabili richiedono l’approvazione del manutentore. Senza la chiave pubblica configurata, il gestore permette di salvare le preferenze ma blocca il download.
+
+Con **Scarica e installa** puoi seguire il download e annullarlo. Il terminale verifica la disponibilità del backup esatto e chiede conferma prima della sostituzione. Se la verifica fallisce, il gestore blocca l’installazione. Al termine accedi di nuovo a COSMIC.
+
+Su Debian, Ubuntu e derivate la compatibilità è teorica e non testata. Segnala eventuali problemi nelle [issue del progetto](https://github.com/Federicokalik/COSMIC-Gestures/issues).
 
 Se il pacchetto attuale manca nella cache di Pacman, il gestore cerca anche `build/rollback/cosmic-comp-<versione>-x86_64.pkg.tar.zst` nella radice del progetto. Usa esclusivamente un archivio fidato. La versione comprende l'eventuale epoch. Questo file locale è escluso da Git. In alternativa, usa l'installazione da terminale documentata nel [README](../README.md) con `--rollback-package` e conserva la directory di lavoro scelta.
 
@@ -33,7 +37,9 @@ Le impostazioni sono salvate in `~/.config/cosmic/io.github.Federicokalik.Cosmic
 
 Per tornare al pacchetto precedente, premi **Aggiorna** e poi **Ripristina**. Se prima avevi la v8, tornerai alla v8. Il gestore conserva i backup delle installazioni avviate dall'app in `~/.local/share/cosmic-gestures/manager/`, oppure sotto `XDG_DATA_HOME`. Per gli aggiornamenti manuali serve la rispettiva cartella di ripristino.
 
-Anche da una console TTY, dalla radice di questo progetto puoi eseguire il comando seguente per ripristinare l'ultimo pacchetto salvato dal gestore.
+Da una console TTY usa `cosmic-gestures-restore` con lo stesso utente, anche senza rete. Da un checkout usa `python3 installer/cli.py restore`. Mantieni installato il gestore fino al ripristino.
+
+Per i backup storici del gestore Arch usa il comando seguente dalla radice del progetto.
 
 ```bash
 bash cosmic-gestures.sh --rollback "${XDG_DATA_HOME:-$HOME/.local/share}/cosmic-gestures/manager/current"

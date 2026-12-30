@@ -4,6 +4,7 @@
 from hashlib import sha256
 from pathlib import Path
 import argparse
+import json
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,11 +12,14 @@ HOOKS = ROOT / "compositor/hooks"
 OVERLAY = ROOT / "compositor/overlay"
 
 
-def render():
+def render(commit=None):
+    revisions = json.loads((ROOT / "compatibility/popos/revisions.json").read_text())
+    pop = commit in {r["commit"] for r in revisions.values()}
     chunks = []
     for path in sorted(HOOKS.rglob("*.patch")):
         name = path.relative_to(HOOKS).with_suffix("").as_posix()
-        data = path.read_text()
+        override = ROOT / "compatibility/popos" / path.relative_to(HOOKS)
+        data = (override if pop and override.exists() else path).read_text()
         if not data.startswith(f"diff --git a/{name} b/{name}\n") or data.count("diff --git ") != 1:
             raise ValueError(f"Expected a single diff for {name}")
         chunks.append(data)
@@ -56,10 +60,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--refresh", action="store_true", help="Update pinned SHA-256 values")
+    parser.add_argument("--commit")
     args = parser.parse_args()
+    if args.commit and args.refresh:
+        parser.error("Refresh only the canonical Arch patch")
     if not args.output and not args.refresh:
         parser.error("Provide OUTPUT and/or --refresh")
-    patch = render()
+    patch = render(args.commit)
     if args.refresh:
         refresh(patch)
     if args.output:

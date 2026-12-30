@@ -1,0 +1,59 @@
+name: COSMIC updates
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: cosmic-updates
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Apply and reverse patch against newest stable tag
+        run: |
+          set -euo pipefail
+          url=https://github.com/pop-os/cosmic-comp.git
+          tag=$(git ls-remote --tags --refs "$url" | cut -f2 | grep -Ex 'refs/tags/epoch-[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+          git init -q "$RUNNER_TEMP/comp"
+          git -C "$RUNNER_TEMP/comp" fetch --depth=1 "$url" "$tag"
+          sha=$(git -C "$RUNNER_TEMP/comp" rev-parse 'FETCH_HEAD^{commit}')
+          echo "$tag $sha" >> "$GITHUB_STEP_SUMMARY"
+          bash tests/patch.sh "$RUNNER_TEMP/comp" "$sha"
+  builds:
+    uses: ./.github/workflows/packages.yml
+  report:
+    needs: [probe, builds]
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='COSMIC compatibility checks failed'
+          issue=$(gh issue list -R "$GITHUB_REPOSITORY" --search "in:title $title" --json number,title --jq '.[] | select(.title=="COSMIC compatibility checks failed") | .number' | head -1)
+          body="See failed profiles and patch diagnostics: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [[ -z "$issue" ]]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          else
+            gh issue comment -R "$GITHUB_REPOSITORY" "$issue" --body "$body"
+          fi
+  publish:
+    needs: [builds]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && vars.CG_PUBLISH == 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    secrets:
+      signing_key: ${{ secrets.CG_SIGNING_KEY }}

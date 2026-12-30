@@ -1,0 +1,48 @@
+name: Native packages
+on:
+  push:
+    branches: [feature/gesture-manager]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: arch, system: rolling, image: 'archlinux:base-devel' }
+          - { profile: fedora, system: '44', image: 'fedora:44' }
+          - { profile: fedora, system: '45', image: 'fedora:45' }
+          - { profile: popos, system: '24.04', image: popos }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build in disposable native userspace
+        env:
+          IMAGE: ${{ matrix.image }}
+          POP_IMAGE: ${{ vars.POP_OS_IMAGE }}
+          PROFILE: ${{ matrix.profile }}
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          set -euo pipefail
+          if [[ $PROFILE == popos && -n $POP_IMAGE ]]; then
+            IMAGE=${POP_IMAGE:?Configure POP_OS_IMAGE with a trusted Pop!_OS 24.04 image}
+            [[ $IMAGE =~ @sha256:[0-9a-f]{64}$ ]]
+          fi
+          if [[ $IMAGE == popos ]]; then IMAGE=ubuntu:24.04; fi
+          docker create --name native --entrypoint bash -w /work "$IMAGE" tools/ci-build.sh "$PROFILE" "$SYSTEM" "$GITHUB_RUN_NUMBER"
+          git archive HEAD | docker cp - native:/work/
+          docker start -a native
+          test "$(docker inspect -f '{{.State.ExitCode}}' native)" = 0
+          docker cp native:/work/output output
+          test -f output/build.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.profile }}-${{ matrix.system }}
+          path: output/
+          if-no-files-found: error

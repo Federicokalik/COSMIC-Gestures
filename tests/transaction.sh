@@ -8,6 +8,7 @@ mkdir "$t/bin" "$t/cache"
 export PATH=$t/bin:$PATH
 sed -e 's@binary=/usr/bin/cosmic-comp@binary=$FAKE_ROOT/installed@' \
     -e 's|^    identify "$file"|    identify "$FAKE_ROOT/test-release"|' "$1" > "$t/fixture.sh"
+cp -r tools compositor packaging compatibility "$t/"
 printf 'ID=example\nID_LIKE="arch"\n' > "$t/test-release"
 printf '1:1.12.0-1.1\noriginal\n' > "$t/installed"
 backup=$t/cache/cosmic-comp-1:1.12.0-1.1-x86_64.pkg.tar.zst
@@ -89,6 +90,7 @@ echo 'Mock installation, tampering checks and rollback passed'
 # Exercise the GUI's terminal driver with the same isolated Pacman and sudo mocks.
 export XDG_DATA_HOME="$t/manager data"
 mkdir -p "$t/app/manager" "$t/app/build/rollback"
+cp -r tools compositor packaging compatibility "$t/app/"
 cp "$t/fixture.sh" "$t/app/cosmic-gestures.sh"
 cp manager/transaction.sh "$t/app/manager/"
 manage() { bash "$t/app/manager/transaction.sh" "$@" </dev/null; }

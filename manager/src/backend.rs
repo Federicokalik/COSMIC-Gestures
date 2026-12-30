@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 use crate::preferences::{APP_ID, KEY, Preferences, VERSION};
 use cosmic::cosmic_config::{Config, ConfigGet, ConfigSet, Error};
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +71,18 @@ pub enum Operation {
     Defaults,
 }
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/transaction.sh");
+pub fn root() -> PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    if let Some(dir) = exe.parent() {
+        if dir.ends_with("manager/target/debug") || dir.ends_with("manager/target/release") {
+            return dir.ancestors().nth(3).unwrap().to_owned();
+        }
+        if dir.join("installer/cli.py").is_file() {
+            return dir.to_owned();
+        }
+    }
+    PathBuf::from("/usr/lib/cosmic-gestures")
+}
 
 pub struct System {
     pub title: String,
@@ -82,27 +93,29 @@ pub struct System {
 
 impl System {
     pub fn inspect() -> Self {
-        let version = Command::new("pacman")
-            .args(["-Q", "cosmic-comp"])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            .unwrap_or_else(|| "cosmic-comp non rilevato".into());
+        let check = Command::new("python3")
+            .arg(root().join("installer/cli.py"))
+            .arg("status")
+            .output();
+        let (version, status) = match check {
+            Ok(o) if o.status.success() => {
+                let out = String::from_utf8_lossy(&o.stdout);
+                let mut lines = out.lines();
+                (
+                    lines.next().unwrap_or_default().to_owned(),
+                    lines.next().unwrap_or_default().to_owned(),
+                )
+            }
+            Ok(o) => (
+                "COSMIC Gestures".into(),
+                String::from_utf8_lossy(&o.stderr).trim().to_owned(),
+            ),
+            Err(e) => ("COSMIC Gestures".into(), e.to_string()),
+        };
         let installed = std::fs::read_to_string("/usr/share/cosmic-gestures/preferences-version")
             .is_ok_and(|s| s.trim() == VERSION.to_string());
-        let check = Command::new("bash").args([DRIVER, "status"]).output();
-        let status = match check {
-            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_owned(),
-            Ok(o) => String::from_utf8_lossy(&o.stderr)
-                .lines()
-                .last()
-                .unwrap_or("")
-                .to_owned(),
-            Err(e) => e.to_string(),
-        };
-        let install = !installed && status == "install";
-        let restore = installed && status == "restore";
+        let install = status == "ready" || status == "restore";
+        let restore = status == "restore" || (installed && legacy_restore());
         let detail = if installed {
             let suffix = if restore {
                 ""
@@ -113,7 +126,7 @@ impl System {
                 "Supporto installato. Dopo il primo accesso con la nuova versione, le modifiche valgono dal gesto successivo.{suffix}"
             )
         } else if install {
-            "Puoi salvare le preferenze ora. Per attivarle, installa la versione 0.9 e accedi di nuovo a COSMIC.".into()
+            "Puoi salvare le preferenze ora. Cerca una release compatibile in Gestione. Dopo l’installazione accedi di nuovo a COSMIC.".into()
         } else {
             format!("Preferenze inattive. Installazione non disponibile. {status}")
         };
@@ -125,17 +138,24 @@ impl System {
         }
     }
 
-    pub fn launch(&self, action: Operation) -> Result<(), String> {
-        let arg = match action {
-            Operation::Install if self.install => "install",
-            Operation::Restore if self.restore => "restore",
+    pub fn launch(&self, action: Operation, token: Option<&str>) -> Result<(), String> {
+        let mut cmd = Command::new("cosmic-term");
+        cmd.args(["--", "bash"])
+            .arg(root().join("manager/transaction.sh"));
+        match action {
+            Operation::Install if self.install => {
+                cmd.arg("apply").arg(token.ok_or("Release mancante")?);
+            }
+            Operation::Restore if self.restore => {
+                cmd.arg(if native_restore() {
+                    "recover"
+                } else {
+                    "restore"
+                });
+            }
             _ => return Err("Operazione non disponibile. Aggiorna lo stato.".into()),
-        };
-        if !Path::new(DRIVER).is_file() {
-            return Err("Progetto spostato. Ricompila l’app dalla nuova cartella.".into());
         }
-        let mut child = Command::new("cosmic-term")
-            .args(["--", "bash", DRIVER, arg])
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("Impossibile aprire COSMIC Terminal. {e}"))?;
         std::thread::spawn(move || {
@@ -143,6 +163,21 @@ impl System {
         });
         Ok(())
     }
+}
+
+fn native_restore() -> bool {
+    Command::new("python3")
+        .arg(root().join("installer/cli.py"))
+        .arg("status")
+        .output()
+        .is_ok_and(|o| o.status.success() && o.stdout.ends_with(b"restore\n"))
+}
+fn legacy_restore() -> bool {
+    Command::new("bash")
+        .arg(root().join("manager/transaction.sh"))
+        .arg("status")
+        .output()
+        .is_ok_and(|o| o.status.success() && o.stdout == b"restore\n")
 }
 
 #[cfg(test)]

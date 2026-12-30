@@ -6,9 +6,9 @@ tests and documentation are available under the [MIT License](LICENSE).
 The patch assembled from `compositor/` modifies [System76's COSMIC compositor](https://github.com/pop-os/cosmic-comp/tree/0681eaf68324d2afd8cac175d1e10a22b7d34cdf).
 Upstream authors retain their rights. The patch and the Arch recipe in
 `packaging/arch/` use [GPL-3.0-only](LICENSES/GPL-3.0-only.txt). The resulting
-modified compositor is distributed under GPL-3.0-only. The standalone shell
+modified compositor is distributed under GPL-3.0-only. The modular source
 archive contains both sets of files and preserves their respective terms.
-The GPL text in the extracted archive is named `GPL-3.0-only.txt`.
+The GPL text in the extracted archive is named `LICENSES/GPL-3.0-only.txt`. The catalog records the upstream commit for each later build.
 
 Federico Calicchia modified the compositor on 16 December 2026 to implement
 interactive three-finger gestures, overview and app-library transitions,
